@@ -94,12 +94,12 @@ class DiscussionsManager {
      * @returns {Promise<Discussion>} The created discussion.
      */
     async createDiscussion(discussionData) {
-        const id = discussionData.id || Date.now();
-        await this.db.query(`
-            INSERT INTO discussions (id, title, owner)
-            VALUES (?, ?, ?)
-        `, [id, discussionData.title, discussionData.owner ?? discussionData.owner_username]);
-        return this.findDiscussionById(id);
+        const [result] = await this.db.query(`
+            INSERT INTO discussions (title, owner)
+            VALUES (?, ?)
+        `, [discussionData.title, discussionData.owner ?? discussionData.owner_username]);
+
+        return this.findDiscussionById(result.insertId);
     }
 
     /**
@@ -170,21 +170,20 @@ class DiscussionsManager {
      * @returns {Promise<DiscussionMessage>} The created message.
      */
     async createMessage(messageData) {
-        const id = messageData.id || Date.now();
-        await this.db.query(`
-            INSERT INTO discussion_messages (id, discussion_id, author, text)
-            VALUES (?, ?, ?, ?)
+        const [result] = await this.db.query(`
+            INSERT INTO discussion_messages (discussion_id, author, text)
+            VALUES (?, ?, ?)
         `, [
-            id,
             messageData.discussion_id ?? messageData.discussionId,
             messageData.author,
             messageData.text,
         ]);
+        
         const [rows] = await this.db.query(
             `SELECT id, discussion_id, author, text, created_at
              FROM discussion_messages
              WHERE id = ?`,
-            [id],
+            [result.insertId],
         );
         return new DiscussionMessage(this, rows[0]);
     }

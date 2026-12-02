@@ -204,7 +204,6 @@ class ProjectsManager {
      * @returns {Promise<Project>} The created project.
      */
     async createProject(projectData) {
-        const id = projectData.id || Date.now();
         const title = this._requiredField(projectData.title, "title");
         const description = this._requiredField(projectData.description, "description");
         const ownerName = this._requiredField(projectData.owner_name, "owner_name");
@@ -212,16 +211,15 @@ class ProjectsManager {
 
         try {
             await connection.beginTransaction();
-            await connection.query(`
+            const [result] = await connection.query(`
                 INSERT INTO projects (
-                    id, title, icon, icon_color, status, description,
+                    title, icon, icon_color, status, description,
                     tags, owner_name, owner_username, created_by
                 )
-                VALUES (?, ?, COALESCE(?, 'tabler:rocket'),
+                VALUES (?, COALESCE(?, 'tabler:rocket'),
                         COALESCE(?, '#2d4ca3'), COALESCE(?, 'Ideado'),
                         COALESCE(?, ''), ?, ?, ?, ?)
             `, [
-                id,
                 title,
                 projectData.icon ?? null,
                 projectData.icon_color ?? projectData.icon_color ?? null,
@@ -233,9 +231,9 @@ class ProjectsManager {
                 projectData.created_by ?? null,
             ]);
 
-            await this._replaceProjectRelations(id, projectData, connection);
+            await this._replaceProjectRelations(result.insertId, projectData, connection);
             await connection.commit();
-            return this.findProjectById(id, connection);
+            return this.findProjectById(result.insertId, connection);
 
         } catch (error) {
             await connection.rollback();
@@ -556,18 +554,17 @@ class ProjectsManager {
      * @returns {Promise<ProjectUpdate>} The created project update.
      */
     async createProjectUpdate(projectId, updateData) {
-        const id = updateData.id || Date.now();
         const title = this._requiredField(updateData.title, "title");
         const description = this._requiredField(
             updateData.description,
             "description",
         );
 
-        await this.db.query(`
-            INSERT INTO project_updates (id, project_id, title, description)
-            VALUES (?, ?, ?, ?)
-        `, [id, projectId, title, description]);
-        return this.findProjectUpdateById(id, projectId);
+        const [result] = await this.db.query(`
+            INSERT INTO project_updates (project_id, title, description)
+            VALUES (?, ?, ?)
+        `, [projectId, title, description]);
+        return this.findProjectUpdateById(result.insertId, projectId);
     }
 
     /**

@@ -21,4 +21,7 @@ Human labor was used for structuring, polishing the interface and refactoring th
 - Add profiles
 - Add organizations
 - Add project, news and messages reactions
-- Relate threads nd forms to a project
+- ~~Relate threads and forms to a project~~ [Done]
+- Allow hidden elements
+- Optimize data from client device
+- Add more options for discussions

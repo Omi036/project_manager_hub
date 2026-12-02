@@ -79,18 +79,17 @@ class ContractManager {
      * @returns {Promise<Contract>} The newly created contract.
      */
     async createContract(contractData) {
-        const id = contractData.id || Date.now();
         if(!contractData.content) {
             throw new Error("Contract content cannot be empty");
         }
 
-        await this.db.query(
-            `INSERT INTO contract (id, title, content, issuer)
-             VALUES (?, ?, ?, ?)`,
-            [id, contractData.title, contractData.content, contractData.issuer]
+        const [result] = await this.db.query(
+            `INSERT INTO contract (title, content, issuer)
+             VALUES (?, ?, ?)`,
+            [contractData.title, contractData.content, contractData.issuer]
         );
 
-        return this.getContractById(id);
+        return this.getContractById(result.insertId);
     }
 
     /**
@@ -146,13 +145,13 @@ class ContractManager {
      * @returns {Promise<ContractSignature>} The newly created signature.
      */
     async createContractSignature(signatureData) {
-        const id = signatureData.id || Date.now();
-        await this.db.query(
-            `INSERT INTO contract_signatures (id, contract_id, signer)
-             VALUES (?, ?, ?)`,
-            [id, signatureData.contract_id, signatureData.signer]
+        const [result] = await this.db.query(
+            `INSERT INTO contract_signatures (contract_id, signer)
+             VALUES (?, ?)`,
+            [signatureData.contract_id, signatureData.signer]
         );
-        return this.getContractSignatureById(id);
+
+        return this.getContractSignatureById(result.insertId);
     }
 
     /**

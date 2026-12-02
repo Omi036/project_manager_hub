@@ -345,6 +345,7 @@ class API {
     // ==== NEWS ====
     // Devuelve una noticia por su ID
     static findNews(newsId) {
+        newsId = parseInt(newsId, 10);
         return API.#news.find((item) => item.id === newsId);
     }
 
@@ -387,6 +388,7 @@ class API {
 
     // Devuelve un proyecto por su ID
     static findProject(projectId) {
+        projectId = parseInt(projectId, 10);
         return API.#projects.find((project) => project.id === projectId);
     }
 
@@ -473,6 +475,7 @@ class API {
 
     // Devuelve una discusión por su ID
     static findDiscussion(discussionId) {
+        discussionId = parseInt(discussionId, 10);
         return API.#discussions.find((discussion) => discussion.id === discussionId);
     }
 

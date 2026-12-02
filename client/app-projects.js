@@ -119,7 +119,7 @@ function renderProjects() {
                 <p>${API.projectsError ? "Comprueba la conexión e inténtalo de nuevo." : "Crea el primero para verlo aquí."}</p>
                 ${API.projectsError 
                     ? '<button class="btn pri" data-retryprojects>Reintentar</button>' 
-                    : API.isAuthenticated && console.log(API.isAuthenticated)
+                    : API.isAuthenticated
                         ? '<button class="btn pri" data-new>+ Crear proyecto</button>' 
                         : ''
                 }

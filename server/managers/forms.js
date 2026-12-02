@@ -112,12 +112,11 @@ class FormManager {
      * @returns {Promise<Form>} The newly created form.
      */
     async createForm(formData) {
-        const id = formData.id || Date.now();
         const [result] = await this.db.query(`
-            INSERT INTO forms (id, title, description, anonymous, max_responses, created_by) 
-            VALUES (?, ?, ?, ?, ?, ?)
-        `, [id, formData.title, formData.description, formData.anonymous, formData.max_responses, formData.created_by]);
-        return this.getFormById(id);
+            INSERT INTO forms (title, description, anonymous, max_responses, created_by) 
+            VALUES (?, ?, ?, ?, ?)
+        `, [formData.title, formData.description, formData.anonymous, formData.max_responses, formData.created_by]);
+        return this.getFormById(result.insertId);
     }
     
     /**
@@ -196,12 +195,11 @@ class FormManager {
      * @param {Object} questionData The data for the new question.
      */
     async createFormQuestion(formId, questionData) {
-        const id = questionData.id || Date.now();
-        await this.db.query(`
-            INSERT INTO form_questions (id, form_id, position, question, type, options, required) 
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        `, [id, formId, questionData.position, questionData.question, questionData.type, JSON.stringify(questionData.options), questionData.required]);
-        return this.getFormQuestionById(id);
+        const [result] = await this.db.query(`
+            INSERT INTO form_questions (form_id, position, question, type, options, required) 
+            VALUES (?, ?, ?, ?, ?, ?)
+        `, [formId, questionData.position, questionData.question, questionData.type, JSON.stringify(questionData.options), questionData.required]);
+        return this.getFormQuestionById(result.insertId);
     }
 
     /**
@@ -259,12 +257,11 @@ class FormManager {
      * @returns {Promise<FormResponse|null>} The new form response if created, otherwise null.
      */
     async createFormResponse(formId, responseData) {
-        const id = responseData.id || Date.now();
-        await this.db.query(`
-            INSERT INTO forms_responses (id, form_id, responder, response) 
-            VALUES (?, ?, ?, ?)
-        `, [id, formId, responseData.responder, JSON.stringify(responseData.response)]);
-        return this.getFormResponseById(id);
+        const [result] = await this.db.query(`
+            INSERT INTO forms_responses (form_id, responder, response) 
+            VALUES (?, ?, ?)
+        `, [formId, responseData.responder, JSON.stringify(responseData.response)]);
+        return this.getFormResponseById(result.insertId);
     }
 
     /**

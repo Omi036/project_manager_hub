@@ -63,18 +63,17 @@ class NewsManager {
      * @returns {Promise<News>} The created news item.
      */
     async createNews(newsData) {
-        const id = newsData.id || Date.now();
-        await this.db.query(`
-            INSERT INTO news (id, title, description, banner, created_by)
-            VALUES (?, ?, COALESCE(?, ''), COALESCE(?, ''), ?)
+        const [result] = await this.db.query(`
+            INSERT INTO news (title, description, banner, created_by)
+            VALUES (?, COALESCE(?, ''), COALESCE(?, ''), ?)
         `, [
-            id,
             newsData.title,
             newsData.description,
             newsData.banner,
             newsData.created_by,
         ]);
-        return this.findNewsById(id);
+
+        return this.findNewsById(result.insertId);
     }
 
     /**
