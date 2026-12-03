@@ -1,7 +1,5 @@
 const express = require("express");
 const { validateJsonBody, validateRequest } = require("../validation");
-
-
 class Form {
     constructor(formManager, { id, title, description, anonymous, max_responses, created_at, created_by }) {
         this.formsManager = formManager;
@@ -196,9 +194,17 @@ class FormManager {
      */
     async createFormQuestion(formId, questionData) {
         const [result] = await this.db.query(`
-            INSERT INTO form_questions (form_id, position, question, type, options, required) 
-            VALUES (?, ?, ?, ?, ?, ?)
-        `, [formId, questionData.position, questionData.question, questionData.type, JSON.stringify(questionData.options), questionData.required]);
+            INSERT INTO form_questions (form_id, position, question, title, description, type, options, required) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `, [
+            formId, 
+            questionData.position, 
+            questionData.question, 
+            questionData.title, 
+            questionData.description, 
+            questionData.type, 
+            JSON.stringify(questionData.options), 
+            questionData.required]);
         return this.getFormQuestionById(result.insertId);
     }
 
@@ -211,9 +217,17 @@ class FormManager {
     async updateFormQuestion(questionId, questionData) {
         await this.db.query(`
             UPDATE form_questions
-            SET position = ?, question = ?, type = ?, options = ?, required = ?
+            SET position = ?, question = ?, title = ?, description = ?, type = ?, options = ?, required = ?
             WHERE id = ?
-        `, [questionData.position, questionData.question, questionData.type, JSON.stringify(questionData.options), questionData.required, questionId]);
+        `, [
+            questionData.position, 
+            questionData.question, 
+            questionData.title, 
+            questionData.description, 
+            questionData.type, 
+            JSON.stringify(questionData.options), 
+            questionData.required, 
+            questionId]);
         return this.getFormQuestionById(questionId);
     }
 
@@ -283,6 +297,512 @@ class FormManager {
     async getFormResponsesByResponder(formId, responder) {
         const [rows] = await this.db.query("SELECT * FROM forms_responses WHERE form_id = ? AND responder = ? ORDER BY created_at DESC", [formId, responder]);
         return rows.map(row => new FormResponse(this, row));
+    }
+
+
+    /**
+     * Checks if a question is valid for a form
+     * @param {Object} questionData The question data to validate
+     * @param {string} type The type of the question to validate
+     */
+    async isValidQuestion(questionData, type) {
+        switch (type) {
+            // A maximum number of characters may be specified
+            case "short_text":
+            case "long_text":
+                return  questionData.maximum === undefined || 
+                        typeof questionData.maximum === "number";
+
+            case "number":
+                return questionData.minimum === undefined ||
+                       typeof questionData.minimum === "number" &&
+                       questionData.maximum === undefined ||
+                       typeof questionData.maximum === "number" &&
+                       questionData.minimum <= questionData.maximum;
+
+            // Choices must be an array of strings
+            case "multiple_choice":
+            case "single_choice":
+                return Array.isArray(questionData.options) && 
+                       questionData.options.every(option => typeof option === "string");
+
+            // Ratings dont need body
+            case "rating_5":
+            case "rating_10":
+                return true
+
+            case "checkbox":
+                return Array.isArray(questionData.options) && 
+                       questionData.options.every(option => typeof option === "string") &&
+                       questionData.maximum === undefined || 
+                       (typeof questionData.maximum === "number" && questionData.maximum <= questionData.options.length);
+
+            case "date":
+                return questionData.from === undefined ||
+                       Date.parse(questionData.from) !== NaN &&
+                       questionData.to === undefined ||
+                       Date.parse(questionData.to) !== NaN &&
+                       questionData.from <= questionData.to &&
+                       questionData.excludedDays === undefined
+
+            case "availability":
+                return questionData.from === undefined ||
+                       Date.parse(questionData.from) !== NaN &&
+                       questionData.to === undefined ||
+                       Date.parse(questionData.to) !== NaN &&
+                       questionData.from <= questionData.to &&
+                       questionData.preferenceLevels === undefined ||
+                       (typeof questionData.preferenceLevels === "number" && questionData.preferenceLevels > 0);
+        }
+    }
+
+    /**
+     * Checks if a response body is valid for a form
+     * @param {string} formId The ID of the form to validate against
+     * @param {Object} responseBody The response body to validate
+     * @returns {Promise<boolean>} True if the response body is valid, false otherwise
+     */
+    async isValidResponseBody(formId, responseBody) {
+        const questions = await this.getFormQuestions(formId);
+        const questionMap = new Map(questions.map(q => [q.id, q]));
+
+        function err(questionId, message) {
+            return {success: false, questionId, message};
+        }
+
+        for (const [questionId, question] of questionMap) {
+            const responseValue = responseBody[questionId];
+            if (question.required && (responseValue === undefined || responseValue === null || responseValue === "")) {
+                return err(questionId, "Response is required");
+            }
+        
+            switch (question.type) {
+                case "short_text":
+                case "long_text":
+                    if(typeof responseValue !== "string") return err(questionId, "Response must be a string");
+                    if(question.question.maximum !== undefined && responseValue.length > question.question.maximum) return err(questionId, "Response is too long");
+                    break;
+
+                case "multiple_choice":
+                    if(!Array.isArray(responseValue)) return err(questionId, "Response must be an array");
+                    if(!responseValue.every(val => question.question.includes(val))) return err(questionId, "Response contains invalid values");
+                    if(question.question.maximum !== undefined && responseValue.length > question.question.maximum) return err(questionId, "Response has too many values");
+                    break;
+
+                case "single_choice":
+                    if(typeof responseValue !== "string") return err(questionId, "Response must be a string");
+                    if(!question.question.includes(responseValue)) return err(questionId, "Response contains invalid values");
+                    break;
+
+                case "rating_5":
+                case "rating_10":
+                    if(typeof responseValue !== "number" || 
+                        !Number.isInteger(responseValue) || 
+                        responseValue < 1 || 
+                        responseValue > (question.type === "rating_5" ? 5 : 10)
+                    ) return err(questionId, "Response must be an integer between 1 and " + (question.type === "rating_5" ? 5 : 10));
+                    break;
+
+                case "checkbox":
+                    if(!Array.isArray(responseValue)) return err(questionId, "Response must be an array");
+                    if(!responseValue.every(val => question.question.includes(val))) return err(questionId, "Response contains invalid values");
+                    if(question.question.maximum !== undefined && responseValue.length > question.question.maximum) return err(questionId, "Response has too many values");
+                    break;
+
+                case "date":
+                    if(Date.parse(responseValue) === NaN) return err(questionId, "Response must be a valid date");
+                    if(question.question.from !== undefined && new Date(responseValue) < new Date(question.question.from)) return err(questionId, "Response is before the allowed date");
+                    if(question.question.to !== undefined && new Date(responseValue) > new Date(question.question.to)) return err(questionId, "Response is after the allowed date");
+                    break;
+
+                case "availability":
+                    if(!Array.isArray(responseValue)) return err(questionId, "Response must be an array");
+                    if(!responseValue.every(val => Date.parse(val.date) !== NaN)) return err(questionId, "Response must be an array of valid dates");
+                    if(question.question.from !== undefined && responseValue.some(val => new Date(val.date) < new Date(question.question.from))) return err(questionId, "Response contains dates before the allowed date");
+                    if(question.question.to !== undefined && responseValue.some(val => new Date(val.date) > new Date(question.question.to))) return err(questionId, "Response contains dates after the allowed date");
+                    if(question.question.preferenceLevels !== undefined && responseValue.some(val => val.preference < 1 || val.preference > question.question.preferenceLevels)) return err(questionId, "Response contains invalid preference levels");
+                    break;
+
+                case "number":
+                    if(typeof responseValue !== "number" || !Number.isFinite(responseValue)) return err(questionId, "Response must be a number");
+                    if(question.question.minimum !== undefined && responseValue < question.question.minimum) return err(questionId, "Response is below the minimum value");
+                    if(question.question.maximum !== undefined && responseValue > question.question.maximum) return err(questionId, "Response is above the maximum value");
+                    break;
+
+            
+                default:
+                    break;
+            }
+        }
+
+        return {success: true};
+    }
+
+    createRouter() {
+        return FormRouter.createRouter(this);
+    }
+}
+
+class FormRouter {
+    static createRouter(formManager) {
+        const router = express.Router();
+
+        /**
+         * GET /all
+         * Retrieves all forms
+         */
+        router.get("/all", async (req, res) => {
+            try {
+                res.json(await formManager.getAllForms());
+            } catch (error) {
+                console.error("Error fecthing forms:", error);
+                res.status(500).json({ error: "Internal Server Error" });
+            }
+        });
+
+        /**
+         * GET /:id
+         * @params {string} id - The ID of the form to retrieve.
+         * Retrieves a form by its ID.
+         */
+        router.get("/:id", validateRequest({
+            params: { id: { type: "identifier" } },
+        }), async (req, res) => {
+            try {
+                const forms = await formManager.getFormById(req.params.id);
+                if (!forms) return res.status(404).json({ error: "Form not found" });
+                res.json(forms);
+
+            } catch (error) {
+                console.error("Error fetching form:", error);
+                res.status(500).json({ error: "Internal Server Error" });
+            }
+        })
+
+        /** 
+         * POST /create
+         * @body {Object} formsData - The data for the new form.
+         * Creates a new form item
+         */
+        router.post("/create", validateJsonBody({
+            title: { type: "string", required: true },
+            description: { type: "string", required: true },
+            anonymous: { type: "boolean", required: true },
+            max_responses: { type: "number", required: false }
+        }), async (req, res) => {
+            try {
+                const newForm = await formManager.createForm({
+                    ...req.body,
+                    created_by: created_by || req.user.username,
+                    created_at: Date.now()
+                });
+                res.status(201).json(newForm);
+
+            } catch (error) {
+                console.error("Error creating form:", error);
+                res.status(500).json({ error: "Internal Server Error" });
+            }
+        });
+
+
+        /**
+         * GET /:id/questions
+         * Retrieves all questions for a specific form by its ID.
+         */
+        router.get("/:id/questions", validateRequest({
+            params: { id: { type: "identifier" } },
+        }), async (req, res) => {
+            try {
+                const questions = await formManager.getFormQuestions(req.params.id);
+                res.json(questions);
+
+            } catch (error) {
+                console.error("Error fetching form questions:", error);
+                res.status(500).json({ error: "Internal Server Error" });
+            }
+        });
+
+        /**
+         * POST /:id/questions
+         * @body {Object} questionData - The data for the new question.
+         * Creates a new question for a specific form by its ID.
+         */
+        router.post("/:id/questions", validateRequest({
+            params: { id: { type: "identifier" } },
+            body: {
+                required: true,
+                fields: {
+                    title: { type: "string", required: true },
+                    description: { type: "string", required: false },
+                    type: { type: "string", required: true, enum: ['short_text', 'long_text', 'multiple_choice',
+                                                                    'single_choice', 'rating_5', 'rating_10',
+                                                                    'checkbox', 'date', 'availability', 'number'] },
+                    required: { type: "boolean", required: true },
+                    position: { type: "number", required: true },
+                    question: { type: "object", required: true },
+                }
+            }
+        }), async (req, res) => {
+            const formId = req.params.id
+            const reqUsername = req.user.username
+
+            try {
+                const form = await formManager.getFormById(formId);
+                if (!form) {
+                    return res.status(404).json({ error: "Form not found" });
+                }
+
+                // Permitir solo a los administradores o al creador del formulario agregar preguntas
+                if (req.user.role !== "admin" && form.created_by !== reqUsername) {
+                    return res.status(403).json({ error: "Forbidden" });
+                }
+
+                res.status(201).json(await formManager.createFormQuestion(formId, req.body));
+
+            } catch (error) {
+                console.error("Error creating form question:", error);
+                res.status(500).json({ error: "Internal Server Error" });
+            }
+        });
+
+        /**
+         * PUT /:id/questions/:updateId
+         * @param {string} id - The ID of the form to update
+         * @param {string} updateId - The ID of the question to update
+         */
+        router.put("/:id/questions/:updateId", validateRequest({
+            params: { 
+                id: { type: "identifier" }, 
+                updateId: { type: "identifier" } 
+            }, body: {
+                required: true,
+                nonEmpty: true,
+                fields: {
+                    title: { type: "string", required: true },
+                    description: { type: "string", required: false },
+                    type: { type: "string", required: true, enum: ['short_text', 'long_text', 'multiple_choice',
+                                                                    'single_choice', 'rating_5', 'rating_10',
+                                                                    'checkbox', 'date', 'availability', 'number'] },
+                    required: { type: "boolean", required: true },
+                    position: { type: "number", required: true },
+                    question: { type: "object", required: true },
+                }
+            }
+        }), async (req, res) => {
+            const formId = req.params.id;
+            const updateId = req.params.updateId;
+            const reqUsername = req.user.username;
+
+            try {
+                const form = await formManager.getFormById(formId); 
+
+                if (!form) {
+                    return res.status(404).json({ error: "Form not found" });
+                }
+
+                if(req.user.role !== "admin" && form.created_by !== reqUsername) {
+                    return res.status(403).json({ error: "Forbidden" });
+                }
+
+                const existingQuestion = await formManager.getFormQuestionById(req.params.updateId);
+                if (!existingQuestion) {
+                    return res.status(404).json({ error: "Question not found" });
+                }
+
+                res.json(await formManager.updateFormQuestion(updateId, req.body));
+
+            } catch (error) {
+                console.error("Error updating form question:", error);
+                res.status(500).json({ error: "Internal Server Error" });
+            }
+        })
+
+
+        /**
+         * DELETE /:id/questions/:deleteId
+         * @param {string} id - The ID of the form to delete a question from
+         * @param {string} deleteId - The ID of the question to delete
+         * Deletes a question from a specific form by its ID.
+         */
+        router.delete("/:id/questions/:deleteId", validateRequest({
+            params: { 
+                id: { type: "identifier" },
+                deleteId: { type: "identifier" }
+            }
+        }), async (req, res) => {
+            const formId = req.params.id;
+            const deleteId = req.params.deleteId;
+            const reqUsername = req.user.username;
+
+            try {
+                const form = await formManager.getFormById(formId);
+
+                if (!form) {
+                    return res.status(404).json({ error: "Form not found" });
+                }
+
+                if(req.user.role !== "admin" && form.created_by !== reqUsername) {
+                    return res.status(403).json({ error: "Forbidden" });
+                }
+
+                const existingQuestion = await formManager.getFormQuestionById(deleteId);
+
+                if(!existingQuestion) {
+                    return res.status(404).json({ error: "Question not found" });
+                }
+
+                res.json(await formManager.deleteFormQuestion(deleteId));
+
+            } catch (error) {
+                console.error("Error deleting form question:", error);
+                res.status(500).json({ error: "Internal Server Error" });
+            }
+        })
+
+        /**
+         * GET /:id/responses
+         * Retrieves all responses for a specific form by its ID.
+         */
+        router.get("/:id/responses", validateRequest({
+            params: { id: { type: "identifier" } },
+        }), async (req, res) => {
+            try {
+                if(req.user.role !== "admin" && req.user.username !== req.params.id) {
+                    return res.status(403).json({ error: "Forbidden" });
+                }
+
+                const responses = await formManager.getFormResponses(req.params.id);
+                res.json(responses);
+            }
+            catch (error) {
+                console.error("Error fetching form responses:", error);
+                res.status(500).json({ error: "Internal Server Error" });
+            }
+        })
+
+        /**
+         * GET /:id/responses/:responder
+         * Retrieves all responses for a specific form by its ID and a specific responder.
+         * Only admins or the responder themselves can access this endpoint.
+         * @param {string} id - The ID of the form to retrieve responses for.
+         * @param {string} responder - The username of the responder.
+         */
+        router.get("/:id/responses/:responder", validateRequest({
+            params: {
+                id: { type: "identifier" },
+                responder: { type: "string" }
+            }
+        }), async (req, res) => {
+            try {
+                const form = await formManager.getFormById(req.params.id);
+
+                if (!form) {
+                    return res.status(404).json({ error: "Form not found" });
+                }
+
+                if(req.user.role !== "admin" && req.user.username !== req.params.responder && form.created_by !== req.user.username) {
+                    return res.status(403).json({ error: "Forbidden" });
+                }
+
+                const responses = await formManager.getFormResponsesByResponder(req.params.id, req.params.responder);
+                res.json(responses);
+
+            } catch (error) {
+                console.error("Error fetching form responses by responder:", error);
+                res.status(500).json({ error: "Internal Server Error" });
+            }
+        })
+
+        /**
+         * POST /:id/responses
+         * @body {Object} responseData - The data for the new response.
+         * Creates a new response for a specific form by its ID.
+         */
+        router.post("/:id/responses", validateRequest({
+            params: { id: { type: "identifier" } },
+            body: {
+                required: true,
+                nonEmpty: true,
+                fields: {
+                    response: { type: "object", required: true },
+                }
+            }
+        }), async (req, res) => {
+            const formId = req.params.id;
+            const reqUsername = req.user.username;
+
+            try {
+                const form = await formManager.getFormById(formId);
+
+                if (!form) {
+                    return res.status(404).json({ error: "Form not found" });
+                }
+
+                if (form.max_responses && form.max_responses > 0) {
+                    const userResponses = await formManager.getFormResponsesByResponder(formId, reqUsername);
+
+                    if (userResponses.length >= form.max_responses) {
+                        return res.status(400).json({ error: "Maximum number of responses reached" });
+                    }
+                }
+
+                const validationResult = await formManager.isValidResponseBody(formId, req.body.response);
+                if (!validationResult.success) {
+                    return res.status(400).json({ error: validationResult.message, questionId: validationResult.questionId });
+                }
+
+                const newResponse = await formManager.createFormResponse(formId, reqUsername, req.body.response);
+                res.status(201).json(newResponse);
+
+            } catch (error) {
+                console.error("Error creating form response:", error);
+                res.status(500).json({ error: "Internal Server Error" });
+            }
+        });
+
+        /**
+         * DELETE /:id/responses/:responseId
+         * @param {string} id - The ID of the form to delete a response from
+         * @param {string} responseId - The ID of the response to delete
+         */
+        router.delete("/:id/responses/:responseId", validateRequest({
+            params: {
+                id: { type: "identifier" },
+                responseId: { type: "identifier" }
+            }
+        }), async (req, res) => {
+            const formId = req.params.id;
+            const responseId = req.params.responseId;
+            const reqUsername = req.user.username;
+
+            try {
+                const form = await formManager.getFormById(formId);
+                if (!form) {
+                    return res.status(404).json({ error: "Form not found" });
+                }
+
+                const response = await formManager.getFormResponseById(responseId);
+                if (!response) {
+                    return res.status(404).json({ error: "Response not found" });
+                }
+
+                if(req.user.role !== "admin" && response.responder !== reqUsername && form.created_by !== reqUsername) {
+                    return res.status(403).json({ error: "Forbidden" });
+                }
+
+                const deleted = await formManager.deleteFormResponse(responseId);
+
+                if (deleted) res.json({ message: "Response deleted successfully" });
+                else         res.status(500).json({ error: "Failed to delete response" });
+
+            } catch (error) {
+                console.error("Error deleting form response:", error);
+                res.status(500).json({ error: "Internal Server Error" });
+            }
+        })
+
+
+        return router;
     }
 }
 

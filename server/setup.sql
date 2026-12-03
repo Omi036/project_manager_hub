@@ -198,6 +198,8 @@ CREATE TABLE IF NOT EXISTS forms_questions (
     form_id     BIGINT UNSIGNED NOT NULL,
     position    INT NOT NULL,
     question    JSON NOT NULL,
+    title       VARCHAR(200) NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
     type        VARCHAR(20) NOT NULL DEFAULT 'text'
         CHECK (type IN (
             'short_text', 'long_text', 'multiple_choice',
