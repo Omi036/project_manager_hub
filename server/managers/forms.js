@@ -1,12 +1,11 @@
 const express = require("express");
 const { validateJsonBody, validateRequest } = require("../validation");
 class Form {
-    constructor(formManager, { id, title, description, anonymous, max_responses, created_at, created_by }) {
+    constructor(formManager, { id, title, description, max_responses, created_at, created_by }) {
         this.formsManager = formManager;
         this.id = id;
         this.title = title;
         this.description = description;
-        this.anonymous = anonymous;
         this.max_responses = max_responses;
         this.created_at = created_at;
         this.created_by = created_by;
@@ -17,7 +16,6 @@ class Form {
             id: this.id,
             title: this.title,
             description: this.description,
-            anonymous: this.anonymous,
             max_responses: this.max_responses,
             created_at: this.created_at,
             created_by: this.created_by,
@@ -37,7 +35,6 @@ class FormQuestion {
         this.position = position;
         this.question = question;
         this.type = type;
-        this.options = options;
         this.required = required;
     }
 
@@ -114,9 +111,9 @@ class FormManager {
      */
     async createForm(formData) {
         const [result] = await this.db.query(`
-            INSERT INTO forms (title, description, anonymous, max_responses, created_by) 
-            VALUES (?, ?, ?, ?, ?)
-        `, [formData.title, formData.description, formData.anonymous, formData.max_responses, formData.created_by]);
+            INSERT INTO forms (title, description, max_responses, created_by) 
+            VALUES (?, ?, ?, ?)
+        `, [formData.title, formData.description, formData.max_responses > 0 ? formData.max_responses : 1, formData.created_by]);
         return this.getFormById(result.insertId);
     }
     
@@ -129,7 +126,6 @@ class FormManager {
         const fields = {
             title: formData.title,
             description: formData.description,
-            anonymous: formData.anonymous,
             max_responses: formData.max_responses,
         }
 
@@ -586,7 +582,6 @@ class FormRouter {
         router.post("/create", validateJsonBody({
             title: { type: "string", required: true },
             description: { type: "string", required: true },
-            anonymous: { type: "boolean", required: true },
             max_responses: { type: "number", required: false }
         }), async (req, res) => {
             try {
@@ -655,6 +650,10 @@ class FormRouter {
                     return res.status(403).json({ error: "Forbidden" });
                 }
 
+                if(!formManager.isValidQuestion(req.body.question, req.body.type)) {
+                    return res.status(400).json({ error: "Invalid question data" });
+                }
+
                 res.status(201).json(await formManager.createFormQuestion(formId, req.body));
 
             } catch (error) {
@@ -707,6 +706,14 @@ class FormRouter {
                     return res.status(404).json({ error: "Question not found" });
                 }
 
+                if(existingQuestion.form_id != formId) {
+                    return res.status(400).json({ error: "Question does not belong to the specified form" });
+                }
+
+                if(!formManager.isValidQuestion(req.body.question, req.body.type)) {
+                    return res.status(400).json({ error: "Invalid question data" });
+                }
+
                 res.json(await formManager.updateFormQuestion(updateId, req.body));
 
             } catch (error) {
@@ -749,6 +756,10 @@ class FormRouter {
                     return res.status(404).json({ error: "Question not found" });
                 }
 
+                if(existingQuestion.form_id != formId) {
+                    return res.status(400).json({ error: "Question does not belong to the specified form" });
+                }
+
                 res.json(await formManager.deleteFormQuestion(deleteId));
 
             } catch (error) {
@@ -765,7 +776,13 @@ class FormRouter {
             params: { id: { type: "identifier" } },
         }), async (req, res) => {
             try {
-                if(req.user.role !== "admin" && req.user.username !== req.params.id) {
+                const form = await formManager.getFormById(req.params.id);
+
+                if (!form) {
+                    return res.status(404).json({ error: "Form not found" });
+                }
+
+                if(req.user.role !== "admin" && req.user.username !== form.created_by) {
                     return res.status(403).json({ error: "Forbidden" });
                 }
 

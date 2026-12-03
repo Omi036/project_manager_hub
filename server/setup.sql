@@ -180,7 +180,6 @@ CREATE TABLE IF NOT EXISTS forms (
     id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     title           VARCHAR(200) NOT NULL,
     description     TEXT NOT NULL,
-    anonymous       BOOLEAN NOT NULL DEFAULT FALSE,
     max_responses   INT NOT NULL DEFAULT 1,
     created_by      VARCHAR(50) NOT NULL,
     created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -193,6 +192,14 @@ CREATE TABLE IF NOT EXISTS forms (
         ON DELETE RESTRICT
 ) ENGINE=InnoDB AUTO_INCREMENT=7000000000000;
 
+
+-- Question JSON can contain:
+-- question.options: string[]      (for single_choice, multiple_choice and checkbox)
+-- question.from: Date             (for date and availability)
+-- question.to: Date               (for date and availability)
+-- question.preferenceLevels: int  (for availability)
+-- question.minimum: int           (for number)
+-- question.maximum: int           (for short_test, long_text, number and checkbox)
 CREATE TABLE IF NOT EXISTS forms_questions (
     id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     form_id     BIGINT UNSIGNED NOT NULL,
