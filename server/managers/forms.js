@@ -173,7 +173,7 @@ class FormManager {
      * @returns {Promise<FormQuestion[]>} All questions for the given form, ordered by creation date (oldest first).
      */
     async getFormQuestions(formId) {
-        const [rows] = await this.db.query("SELECT * FROM form_questions WHERE form_id = ? ORDER BY created_at ASC", [formId]);
+        const [rows] = await this.db.query("SELECT * FROM form_questions WHERE form_id = ? ORDER BY position", [formId]);
         return rows.map(row => new FormQuestion(this, row));
     }
 
