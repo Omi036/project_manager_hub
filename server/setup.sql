@@ -200,7 +200,7 @@ CREATE TABLE IF NOT EXISTS forms_questions (
     question    JSON NOT NULL,
     title       VARCHAR(200) NOT NULL,
     description TEXT NOT NULL DEFAULT '',
-    type        VARCHAR(20) NOT NULL DEFAULT 'text'
+    type        VARCHAR(20) NOT NULL
         CHECK (type IN (
             'short_text', 'long_text', 'multiple_choice',
             'single_choice', 'rating_5', 'rating_10',

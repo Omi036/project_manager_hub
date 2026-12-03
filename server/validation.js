@@ -23,6 +23,7 @@ function validateValue(value, rule, fieldName) {
         (type === "string" && typeof value === "string")
         || (type === "array" && Array.isArray(value))
         || (type === "object" && isPlainObject(value))
+        || (type === "boolean" && typeof value === "boolean")
     ))) {
         return `${fieldName} has an invalid type`;
     }
@@ -39,6 +40,9 @@ function validateValue(value, rule, fieldName) {
     }
     if (rule.type === "number" && (typeof value !== "number" || !Number.isFinite(value))) {
         return `${fieldName} must be a number`;
+    }
+    if (rule.type === "boolean" && typeof value !== "boolean") {
+        return `${fieldName} must be a boolean`;
     }
     if (rule.type === "integer"
         && !((Number.isInteger(value) && value >= 0) || (typeof value === "string" && /^\d+$/.test(value)))) {

@@ -105,8 +105,8 @@ dialog{border-radius:8px}
 .newsmetadata {display:flex;flex-direction:row;align-items:center}
 
 .user_profile{position:relative}
-.user_menu{box-shadow:var(--paper); transform:translateX(0%);transition:all 100ms ease-in-out; position:absolute;right:-24px;top:58px;min-width:210px;background:var(--accent);border:1px solid var(--line);border-radius:8px 0 0 8px;box-shadow:0 8px 24px rgba(16,24,40,.14);padding:6px;z-index:30;display:flex;flex-direction:column}
-.user_menu[hidden]{transform:translateX(100%)}
+.user_menu{opacity:1;pointer-events:all;box-shadow:var(--paper); transform:translateY(0%);transition:all 100ms ease-in-out; position:absolute;right:-16px;top:58px;min-width:210px;background:var(--accent);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(16,24,40,.14);padding:6px;z-index:30;display:flex;flex-direction:column}
+.user_menu[hidden]{transform:translateY(-10%);opacity:0;pointer-events:none}
 .user_menu button{margin:2px; color: var(--accent-ink); border:0;background:color-mix(in srgb,var(--accent-ink) 7%,transparent);text-align:left;padding:9px 12px;border-radius:6px}
 .user_menu button:hover{background: color-mix(in srgb,var(--accent-ink) 14%,transparent)}
 .user_menu .out{font-weight:bold; background: color-mix(in srgb,var(--danger) 80%,transparent); color:var(--accent-ink);border-radius:6px;margin-top:4px}
@@ -150,7 +150,7 @@ select{width:100%;background:var(--bg);border:1px solid var(--line);border-radiu
     .brand{display:none}
     .search_bar{margin-left:0}
     .top{flex-wrap:wrap}
-    .user_menu{right:-12px;top:54px}
+    .user_menu{right:-6px;top:54px}
 }
 .mt{white-space:normal}
 .mt.md{max-width:none}
@@ -367,6 +367,8 @@ input[type=color]{width:46px;height:34px;padding:2px;border:1px solid var(--line
 .dot[hidden]{display:none}
 .user_avatar_button{display:flex;align-items:center;gap:4px;border:0;background:none;padding:0;color:var(--mute)}
 .user_avatar_button .avatar{background:#1d2b4f;color:#fff}
+.user_avatar_button .ti {transform:rotate(0deg); transition:all 100ms ease-in-out}
+.user_avatar_button[aria-expanded='true'] .ti {transform:rotate(180deg)}
 :root[data-theme="dark"] .user_avatar_button .avatar{background:var(--accent);color:var(--accent-ink)}
 
 .panel{background:var(--surface);border-radius:17px;box-shadow:var(--paper)}

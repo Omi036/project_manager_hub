@@ -27,11 +27,13 @@ class Form {
 
 
 class FormQuestion {
-    constructor(formManager, { id, form_id, position, question, type, options, required }) {
+    constructor(formManager, { id, form_id, title, description, position, question, type, required }) {
         this.formsManager = formManager;
 
         this.id = id;
         this.form_id = form_id;
+        this.title = title;
+        this.description = description;
         this.position = position;
         this.question = question;
         this.type = type;
@@ -43,10 +45,11 @@ class FormQuestion {
         return {
             id: this.id,
             form_id: this.form_id,
+            title: this.title,
+            description: this.description,
             position: this.position,
             question: this.question,
             type: this.type,
-            options: this.options,
             required: this.required,
         };
     }
@@ -173,7 +176,7 @@ class FormManager {
      * @returns {Promise<FormQuestion[]>} All questions for the given form, ordered by creation date (oldest first).
      */
     async getFormQuestions(formId) {
-        const [rows] = await this.db.query("SELECT * FROM form_questions WHERE form_id = ? ORDER BY position", [formId]);
+        const [rows] = await this.db.query("SELECT * FROM forms_questions WHERE form_id = ? ORDER BY position", [formId]);
         return rows.map(row => new FormQuestion(this, row));
     }
 
@@ -183,7 +186,7 @@ class FormManager {
      * @returns {Promise<FormQuestion|null>} The question if found, otherwise null.
      */
     async getFormQuestionById(questionId) {
-        const [rows] = await this.db.query("SELECT * FROM form_questions WHERE id = ?", [questionId]);
+        const [rows] = await this.db.query("SELECT * FROM forms_questions WHERE id = ?", [questionId]);
         return rows.length ? new FormQuestion(this, rows[0]) : null;
     }
 
@@ -194,7 +197,7 @@ class FormManager {
      */
     async createFormQuestion(formId, questionData) {
         const [result] = await this.db.query(`
-            INSERT INTO form_questions (form_id, position, question, title, description, type, options, required) 
+            INSERT INTO forms_questions (form_id, position, question, title, description, type, options, required) 
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         `, [
             formId, 
@@ -216,7 +219,7 @@ class FormManager {
      */
     async updateFormQuestion(questionId, questionData) {
         await this.db.query(`
-            UPDATE form_questions
+            UPDATE forms_questions
             SET position = ?, question = ?, title = ?, description = ?, type = ?, options = ?, required = ?
             WHERE id = ?
         `, [
@@ -237,7 +240,7 @@ class FormManager {
      * @returns {Promise<boolean>} True if the question was deleted, false otherwise.
      */
     async deleteFormQuestion(questionId) {
-        const [result] = await this.db.query("DELETE FROM form_questions WHERE id = ?", [questionId]);
+        const [result] = await this.db.query("DELETE FROM forms_questions WHERE id = ?", [questionId]);
         return result.affectedRows > 0; // Returns true if a row was deleted, false otherwise
     }
 
@@ -301,141 +304,237 @@ class FormManager {
 
 
     /**
-     * Checks if a question is valid for a form
-     * @param {Object} questionData The question data to validate
-     * @param {string} type The type of the question to validate
+     * Checks if a question is valid for a form.
+     * @param {Object} questionData The question data to validate.
+     * @param {string} type The type of the question to validate.
+     * @returns {boolean}
      */
-    async isValidQuestion(questionData, type) {
+    isValidQuestion(questionData, type) {
+        if (!questionData || typeof questionData !== "object") {
+            return false;
+        }
+
+        const hasValidDateRange = () => {
+            const fromMs = Date.parse(questionData.from);
+            const toMs = Date.parse(questionData.to);
+            return !Number.isNaN(fromMs) && !Number.isNaN(toMs) && fromMs <= toMs;
+        };
+
         switch (type) {
-            // A maximum number of characters may be specified
             case "short_text":
             case "long_text":
-                return  questionData.maximum === undefined || 
-                        typeof questionData.maximum === "number";
+                return questionData.maximum === undefined ||
+                    (Number.isFinite(questionData.maximum) && questionData.maximum >= 0);
 
-            case "number":
-                return questionData.minimum === undefined ||
-                       typeof questionData.minimum === "number" &&
-                       questionData.maximum === undefined ||
-                       typeof questionData.maximum === "number" &&
-                       questionData.minimum <= questionData.maximum;
+            case "number": {
+                const { minimum, maximum } = questionData;
+                const minValid = minimum === undefined || Number.isFinite(minimum);
+                const maxValid = maximum === undefined || Number.isFinite(maximum);
+                const rangeValid =
+                    minimum === undefined ||
+                    maximum === undefined ||
+                    minimum <= maximum;
+                return minValid && maxValid && rangeValid;
+            }
 
-            // Choices must be an array of strings
             case "multiple_choice":
             case "single_choice":
-                return Array.isArray(questionData.options) && 
-                       questionData.options.every(option => typeof option === "string");
+                return Array.isArray(questionData.options) &&
+                    questionData.options.every(option => typeof option === "string");
 
-            // Ratings dont need body
             case "rating_5":
             case "rating_10":
-                return true
+                return true;
 
             case "checkbox":
-                return Array.isArray(questionData.options) && 
-                       questionData.options.every(option => typeof option === "string") &&
-                       questionData.maximum === undefined || 
-                       (typeof questionData.maximum === "number" && questionData.maximum <= questionData.options.length);
+                return Array.isArray(questionData.options) &&
+                    questionData.options.every(option => typeof option === "string") &&
+                    (questionData.maximum === undefined ||
+                        (Number.isFinite(questionData.maximum) &&
+                            questionData.maximum >= 0 &&
+                            questionData.maximum <= questionData.options.length));
 
             case "date":
-                return questionData.from === undefined ||
-                       Date.parse(questionData.from) !== NaN &&
-                       questionData.to === undefined ||
-                       Date.parse(questionData.to) !== NaN &&
-                       questionData.from <= questionData.to &&
-                       questionData.excludedDays === undefined
+                return hasValidDateRange();
 
             case "availability":
-                return questionData.from === undefined ||
-                       Date.parse(questionData.from) !== NaN &&
-                       questionData.to === undefined ||
-                       Date.parse(questionData.to) !== NaN &&
-                       questionData.from <= questionData.to &&
-                       questionData.preferenceLevels === undefined ||
-                       (typeof questionData.preferenceLevels === "number" && questionData.preferenceLevels > 0);
+                return hasValidDateRange() &&
+                    Number.isFinite(questionData.preferenceLevels) &&
+                    questionData.preferenceLevels > 0;
+
+            default:
+                return false;
         }
     }
 
     /**
-     * Checks if a response body is valid for a form
-     * @param {string} formId The ID of the form to validate against
-     * @param {Object} responseBody The response body to validate
-     * @returns {Promise<boolean>} True if the response body is valid, false otherwise
+     * Checks if a response body is valid for a form.
+     * @param {string} formId The ID of the form to validate against.
+     * @param {Object} responseBody The response body to validate.
+     * @returns {Promise<{success: boolean, questionId?: string, message?: string}>}
      */
     async isValidResponseBody(formId, responseBody) {
+        if (!responseBody || typeof responseBody !== "object") {
+            return { success: false, message: "Invalid response body" };
+        }
+
         const questions = await this.getFormQuestions(formId);
         const questionMap = new Map(questions.map(q => [q.id, q]));
 
-        function err(questionId, message) {
-            return {success: false, questionId, message};
-        }
+        const err = (questionId, message) => ({ success: false, questionId, message });
+
+        const parseDateMs = (value) => {
+            if (typeof value !== "string" && !(value instanceof Date)) return NaN;
+            return value instanceof Date ? value.getTime() : Date.parse(value);
+        };
 
         for (const [questionId, question] of questionMap) {
-            const responseValue = responseBody[questionId];
-            if (question.required && (responseValue === undefined || responseValue === null || responseValue === "")) {
+            const hasKey = Object.hasOwn(responseBody, questionId);
+            const responseValue = hasKey ? responseBody[questionId] : undefined;
+            const isEmpty = responseValue === undefined || responseValue === null || responseValue === "";
+
+            if (question.required && isEmpty) {
                 return err(questionId, "Response is required");
             }
-        
+
+            // Skip type validation for omitted/empty optional responses
+            if (!question.required && (responseValue === undefined || responseValue === null)) {
+                continue;
+            }
+
+            const config = question.question ?? {};
+            const options = Array.isArray(config.options)
+                            ? config.options
+                            : [];
+
             switch (question.type) {
                 case "short_text":
                 case "long_text":
-                    if(typeof responseValue !== "string") return err(questionId, "Response must be a string");
-                    if(question.question.maximum !== undefined && responseValue.length > question.question.maximum) return err(questionId, "Response is too long");
+                    if (typeof responseValue !== "string") {
+                        return err(questionId, "Response must be a string");
+                    }
+                    if (config.maximum !== undefined && responseValue.length > config.maximum) {
+                        return err(questionId, "Response is too long");
+                    }
                     break;
 
                 case "multiple_choice":
-                    if(!Array.isArray(responseValue)) return err(questionId, "Response must be an array");
-                    if(!responseValue.every(val => question.question.includes(val))) return err(questionId, "Response contains invalid values");
-                    if(question.question.maximum !== undefined && responseValue.length > question.question.maximum) return err(questionId, "Response has too many values");
+                    if (!Array.isArray(responseValue)) {
+                        return err(questionId, "Response must be an array");
+                    }
+                    if (!responseValue.every(val => typeof val === "string" && options.includes(val))) {
+                        return err(questionId, "Response contains invalid values");
+                    }
+                    if (config.maximum !== undefined && responseValue.length > config.maximum) {
+                        return err(questionId, "Response has too many values");
+                    }
                     break;
 
                 case "single_choice":
-                    if(typeof responseValue !== "string") return err(questionId, "Response must be a string");
-                    if(!question.question.includes(responseValue)) return err(questionId, "Response contains invalid values");
+                    if (typeof responseValue !== "string") {
+                        return err(questionId, "Response must be a string");
+                    }
+                    if (!options.includes(responseValue)) {
+                        return err(questionId, "Response contains invalid values");
+                    }
                     break;
 
                 case "rating_5":
-                case "rating_10":
-                    if(typeof responseValue !== "number" || 
-                        !Number.isInteger(responseValue) || 
-                        responseValue < 1 || 
-                        responseValue > (question.type === "rating_5" ? 5 : 10)
-                    ) return err(questionId, "Response must be an integer between 1 and " + (question.type === "rating_5" ? 5 : 10));
+                case "rating_10": {
+                    const maxRating = question.type === "rating_5" ? 5 : 10;
+                    if (
+                        typeof responseValue !== "number" ||
+                        !Number.isInteger(responseValue) ||
+                        responseValue < 1 ||
+                        responseValue > maxRating
+                    ) {
+                        return err(questionId, `Response must be an integer between 1 and ${maxRating}`);
+                    }
                     break;
+                }
 
                 case "checkbox":
-                    if(!Array.isArray(responseValue)) return err(questionId, "Response must be an array");
-                    if(!responseValue.every(val => question.question.includes(val))) return err(questionId, "Response contains invalid values");
-                    if(question.question.maximum !== undefined && responseValue.length > question.question.maximum) return err(questionId, "Response has too many values");
+                    if (!Array.isArray(responseValue)) {
+                        return err(questionId, "Response must be an array");
+                    }
+                    if (!responseValue.every(val => typeof val === "string" && options.includes(val))) {
+                        return err(questionId, "Response contains invalid values");
+                    }
+                    if (config.maximum !== undefined && responseValue.length > config.maximum) {
+                        return err(questionId, "Response has too many values");
+                    }
                     break;
 
-                case "date":
-                    if(Date.parse(responseValue) === NaN) return err(questionId, "Response must be a valid date");
-                    if(question.question.from !== undefined && new Date(responseValue) < new Date(question.question.from)) return err(questionId, "Response is before the allowed date");
-                    if(question.question.to !== undefined && new Date(responseValue) > new Date(question.question.to)) return err(questionId, "Response is after the allowed date");
-                    break;
+                case "date": {
+                    const valMs = parseDateMs(responseValue);
+                    if (Number.isNaN(valMs)) {
+                        return err(questionId, "Response must be a valid date");
+                    }
 
-                case "availability":
-                    if(!Array.isArray(responseValue)) return err(questionId, "Response must be an array");
-                    if(!responseValue.every(val => Date.parse(val.date) !== NaN)) return err(questionId, "Response must be an array of valid dates");
-                    if(question.question.from !== undefined && responseValue.some(val => new Date(val.date) < new Date(question.question.from))) return err(questionId, "Response contains dates before the allowed date");
-                    if(question.question.to !== undefined && responseValue.some(val => new Date(val.date) > new Date(question.question.to))) return err(questionId, "Response contains dates after the allowed date");
-                    if(question.question.preferenceLevels !== undefined && responseValue.some(val => val.preference < 1 || val.preference > question.question.preferenceLevels)) return err(questionId, "Response contains invalid preference levels");
+                    const fromMs = config.from !== undefined ? parseDateMs(config.from) : NaN;
+                    const toMs = config.to !== undefined ? parseDateMs(config.to) : NaN;
+                    
+                    if (!Number.isNaN(fromMs) && valMs < fromMs) {
+                        return err(questionId, "Response is before the allowed date");
+                    }
+                    if (!Number.isNaN(toMs) && valMs > toMs) {
+                        return err(questionId, "Response is after the allowed date");
+                    }
                     break;
+                }
+
+                case "availability": {
+                    if (!Array.isArray(responseValue)) {
+                        return err(questionId, "Response must be an array");
+                    }
+                    const fromMs = config.from !== undefined ? parseDateMs(config.from) : NaN;
+                    const toMs = config.to !== undefined ? parseDateMs(config.to) : NaN;
+
+                    for (const slot of responseValue) {
+                        if (!slot || typeof slot !== "object") {
+                            return err(questionId, "Response must be an array of valid availability objects");
+                        }
+                        const slotMs = parseDateMs(slot.date);
+                        if (Number.isNaN(slotMs)) {
+                            return err(questionId, "Response must be an array of valid dates");
+                        }
+                        if (!Number.isNaN(fromMs) && slotMs < fromMs) {
+                            return err(questionId, "Response contains dates before the allowed date");
+                        }
+                        if (!Number.isNaN(toMs) && slotMs > toMs) {
+                            return err(questionId, "Response contains dates after the allowed date");
+                        }
+                        if (config.preferenceLevels !== undefined) {
+                            if (
+                                !Number.isInteger(slot.preference) ||
+                                slot.preference < 1 ||
+                                slot.preference > config.preferenceLevels
+                            ) {
+                                return err(questionId, "Response contains invalid preference levels");
+                            }
+                        }
+                    }
+                    break;
+                }
 
                 case "number":
-                    if(typeof responseValue !== "number" || !Number.isFinite(responseValue)) return err(questionId, "Response must be a number");
-                    if(question.question.minimum !== undefined && responseValue < question.question.minimum) return err(questionId, "Response is below the minimum value");
-                    if(question.question.maximum !== undefined && responseValue > question.question.maximum) return err(questionId, "Response is above the maximum value");
+                    if (typeof responseValue !== "number" || !Number.isFinite(responseValue)) {
+                        return err(questionId, "Response must be a number");
+                    }
+                    if (config.minimum !== undefined && responseValue < config.minimum) {
+                        return err(questionId, "Response is below the minimum value");
+                    }
+                    if (config.maximum !== undefined && responseValue > config.maximum) {
+                        return err(questionId, "Response is above the maximum value");
+                    }
                     break;
 
-            
                 default:
                     break;
             }
         }
 
-        return {success: true};
+        return { success: true };
     }
 
     createRouter() {
@@ -453,9 +552,9 @@ class FormRouter {
          */
         router.get("/all", async (req, res) => {
             try {
-                res.json(await formManager.getAllForms());
+                res.json(await formManager.getForms());
             } catch (error) {
-                console.error("Error fecthing forms:", error);
+                console.error("Error fetching forms:", error);
                 res.status(500).json({ error: "Internal Server Error" });
             }
         });
@@ -493,8 +592,7 @@ class FormRouter {
             try {
                 const newForm = await formManager.createForm({
                     ...req.body,
-                    created_by: created_by || req.user.username,
-                    created_at: Date.now()
+                    created_by: req.user.username
                 });
                 res.status(201).json(newForm);
 
@@ -751,7 +849,10 @@ class FormRouter {
                     return res.status(400).json({ error: validationResult.message, questionId: validationResult.questionId });
                 }
 
-                const newResponse = await formManager.createFormResponse(formId, reqUsername, req.body.response);
+                const newResponse = await formManager.createFormResponse(formId, {
+                    responder: reqUsername, 
+                    response: req.body.response
+                });
                 res.status(201).json(newResponse);
 
             } catch (error) {
