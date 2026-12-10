@@ -7,6 +7,8 @@ const DISCORD_TOKEN_URL = "https://discord.com/api/oauth2/token";
 const DISCORD_USER_URL = "https://discord.com/api/users/@me";
 const STATE_COOKIE = "discord_oauth_state";
 const SESSION_COOKIE = "session";
+const DEVELOPMENT_USERNAME = "dev_dummy";
+const DEVELOPMENT_NICK = "Development User";
 
 
 // Returns the required variable and if not found raise an exception
@@ -52,6 +54,41 @@ function parseCookies(request) {
 
 function hashToken(token) {
     return createHash("sha256").update(token).digest("hex");
+}
+
+function developmentLoginEnabled() {
+    return process.env.NODE_ENV !== "production";
+}
+
+async function createSession(connection, username, sessionTtl) {
+    const sessionToken = randomBytes(32).toString("hex");
+    const expiresAt = new Date(Date.now() + sessionTtl * 1000);
+
+    await connection.execute(
+        "INSERT INTO sessions (token_hash, username, expires_at) VALUES (?, ?, ?)",
+        [hashToken(sessionToken), username, expiresAt],
+    );
+
+    return sessionToken;
+}
+
+async function findOrCreateDevelopmentUser(connection) {
+    await connection.execute(
+        `INSERT INTO users (username, nick, role, discord_id, avatar_url)
+            VALUES (?, ?, 'member', NULL, NULL)
+            ON DUPLICATE KEY UPDATE username = VALUES(username)`,
+        [DEVELOPMENT_USERNAME, DEVELOPMENT_NICK],
+    );
+
+    const [rows] = await connection.execute(
+        `SELECT username, nick, role, discord_id, avatar_url, created_at
+            FROM users WHERE username = ?`,
+        [DEVELOPMENT_USERNAME],
+    );
+    const user = rows[0];
+
+    if (!user || user.role !== "member" || user.discord_id !== null) return null;
+    return user;
 }
 
 // Checks if the provided state matches the expected state in a time-safe manner
@@ -213,6 +250,47 @@ function createAuthRouter(pool) {
     const router = express.Router();
     const sessionTtl = Number(process.env.SESSION_TTL_SECONDS || 604800);
 
+    router.get("/dev/availability", (request, response) => {
+        response.json({ enabled: developmentLoginEnabled() });
+    });
+
+    router.post("/dev", async (request, response, next) => {
+        if (!developmentLoginEnabled()) {
+            return response.status(404).json({ error: "Not found" });
+        }
+
+        let connection;
+
+        try {
+            connection = await pool.getConnection();
+            await connection.beginTransaction();
+
+            const user = await findOrCreateDevelopmentUser(connection);
+            if (!user) {
+                await connection.rollback();
+                connection.release();
+                connection = null;
+                return response.status(409).json({
+                    error: "The reserved development account must be a member without a Discord ID",
+                });
+            }
+
+            const sessionToken = await createSession(connection, user.username, sessionTtl);
+            await connection.commit();
+            connection.release();
+            connection = null;
+
+            response.setHeader("Set-Cookie", `${SESSION_COOKIE}=${sessionToken}; ${cookieOptions(sessionTtl)}`);
+            return response.status(204).end();
+        } catch (error) {
+            if (connection) {
+                await connection.rollback();
+                connection.release();
+            }
+            return next(error);
+        }
+    });
+
     // Route for initiating the Discord OAuth flow
     // 1st step: Redirects the user to Discord's authorization page with a state parameter
     router.get("/discord", (request, response, next) => {
@@ -258,14 +336,7 @@ function createAuthRouter(pool) {
 
             // Finds or creates the user in the database and creates a new session
             const user = await findOrCreateUser(connection, discordUser);
-            const sessionToken = randomBytes(32).toString("hex");
-            const expiresAt = new Date(Date.now() + sessionTtl * 1000);
-
-            // Inserts the new session into the database
-            await connection.execute(
-                "INSERT INTO sessions (token_hash, username, expires_at) VALUES (?, ?, ?)",
-                [hashToken(sessionToken), user.username, expiresAt],
-            );
+            const sessionToken = await createSession(connection, user.username, sessionTtl);
 
             // Commits the transaction and releases the connection
             await connection.commit();

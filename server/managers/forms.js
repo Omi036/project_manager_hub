@@ -198,7 +198,7 @@ class FormManager {
         `, [
             formId, 
             questionData.position, 
-            questionData.question, 
+            JSON.stringify(questionData.question),
             questionData.title, 
             questionData.description, 
             questionData.type, 
@@ -220,7 +220,7 @@ class FormManager {
             WHERE id = ?
         `, [
             questionData.position, 
-            questionData.question, 
+            JSON.stringify(questionData.question),
             questionData.title, 
             questionData.description, 
             questionData.type, 
@@ -228,6 +228,42 @@ class FormManager {
             questionData.required, 
             questionId]);
         return this.getFormQuestionById(questionId);
+    }
+
+    async reorderFormQuestions(formId, questionIds) {
+        const orderedIds = questionIds.map(String);
+        const requestedIds = new Set(orderedIds);
+        const connection = await this.db.getConnection();
+
+        try {
+            await connection.beginTransaction();
+            const [rows] = await connection.query(
+                "SELECT id FROM forms_questions WHERE form_id = ? FOR UPDATE",
+                [formId]
+            );
+            const existingIds = rows.map((row) => String(row.id));
+            if (requestedIds.size !== orderedIds.length
+                || existingIds.length !== orderedIds.length
+                || existingIds.some((id) => !requestedIds.has(id))) {
+                await connection.rollback();
+                return null;
+            }
+
+            for (let position = 0; position < orderedIds.length; position += 1) {
+                await connection.query(
+                    "UPDATE forms_questions SET position = ? WHERE form_id = ? AND id = ?",
+                    [position, formId, orderedIds[position]]
+                );
+            }
+
+            await connection.commit();
+            return this.getFormQuestions(formId);
+        } catch (error) {
+            await connection.rollback();
+            throw error;
+        } finally {
+            connection.release();
+        }
     }
 
     /**
@@ -597,6 +633,53 @@ class FormRouter {
             }
         });
 
+        router.put("/:id/update", validateRequest({
+            params: { id: { type: "identifier" } },
+            body: {
+                required: true,
+                nonEmpty: true,
+                fields: {
+                    title: { type: "string", required: true },
+                    description: { type: "string", required: true },
+                    max_responses: { type: "number", required: true }
+                }
+            }
+        }), async (req, res) => {
+            try {
+                const form = await formManager.getFormById(req.params.id);
+                if (!form) return res.status(404).json({ error: "Form not found" });
+                if (req.user.role !== "admin" && form.created_by !== req.user.username) {
+                    return res.status(403).json({ error: "Forbidden" });
+                }
+
+                const updated = await formManager.updateForm(req.params.id, req.body);
+                if (!updated) return res.status(404).json({ error: "Form not found" });
+                res.json(updated);
+            } catch (error) {
+                console.error("Error updating form:", error);
+                res.status(500).json({ error: "Internal Server Error" });
+            }
+        });
+
+        router.delete("/:id/delete", validateRequest({
+            params: { id: { type: "identifier" } },
+        }), async (req, res) => {
+            try {
+                const form = await formManager.getFormById(req.params.id);
+                if (!form) return res.status(404).json({ error: "Form not found" });
+                if (req.user.role !== "admin" && form.created_by !== req.user.username) {
+                    return res.status(403).json({ error: "Forbidden" });
+                }
+
+                const deleted = await formManager.deleteForm(req.params.id);
+                if (!deleted) return res.status(404).json({ error: "Form not found" });
+                res.json({ message: "Form deleted successfully" });
+            } catch (error) {
+                console.error("Error deleting form:", error);
+                res.status(500).json({ error: "Internal Server Error" });
+            }
+        });
+
 
         /**
          * GET /:id/questions
@@ -658,6 +741,44 @@ class FormRouter {
 
             } catch (error) {
                 console.error("Error creating form question:", error);
+                res.status(500).json({ error: "Internal Server Error" });
+            }
+        });
+
+        router.put("/:id/questions/order", validateRequest({
+            params: { id: { type: "identifier" } },
+            body: {
+                required: true,
+                fields: {
+                    questionIds: {
+                        type: "array",
+                        required: true,
+                        item: { type: "identifier" },
+                    },
+                },
+            },
+        }), async (req, res) => {
+            const formId = req.params.id;
+            const reqUsername = req.user.username;
+
+            try {
+                const form = await formManager.getFormById(formId);
+                if (!form) {
+                    return res.status(404).json({ error: "Form not found" });
+                }
+
+                if (req.user.role !== "admin" && form.created_by !== reqUsername) {
+                    return res.status(403).json({ error: "Forbidden" });
+                }
+
+                const questions = await formManager.reorderFormQuestions(formId, req.body.questionIds);
+                if (!questions) {
+                    return res.status(400).json({ error: "Question order must include each form question exactly once" });
+                }
+
+                res.json(questions);
+            } catch (error) {
+                console.error("Error reordering form questions:", error);
                 res.status(500).json({ error: "Internal Server Error" });
             }
         });
@@ -795,38 +916,60 @@ class FormRouter {
             }
         })
 
-        /**
-         * GET /:id/responses/:responder
-         * Retrieves all responses for a specific form by its ID and a specific responder.
-         * Only admins or the responder themselves can access this endpoint.
-         * @param {string} id - The ID of the form to retrieve responses for.
-         * @param {string} responder - The username of the responder.
-         */
-        router.get("/:id/responses/:responder", validateRequest({
+        router.get("/:id/responses/:responseId", validateRequest({
             params: {
                 id: { type: "identifier" },
-                responder: { type: "string" }
+                responseId: { type: "identifier" }
             }
         }), async (req, res) => {
             try {
                 const form = await formManager.getFormById(req.params.id);
-
                 if (!form) {
                     return res.status(404).json({ error: "Form not found" });
                 }
 
-                if(req.user.role !== "admin" && req.user.username !== req.params.responder && form.created_by !== req.user.username) {
+                const response = await formManager.getFormResponseById(req.params.responseId);
+                if (!response || String(response.form_id) !== String(req.params.id)) {
+                    return res.status(404).json({ error: "Response not found" });
+                }
+
+                if (req.user.role !== "admin" &&
+                    form.created_by !== req.user.username &&
+                    response.responder !== req.user.username) {
                     return res.status(403).json({ error: "Forbidden" });
                 }
 
-                const responses = await formManager.getFormResponsesByResponder(req.params.id, req.params.responder);
-                res.json(responses);
+                res.json(response);
 
+            } catch (error) {
+                console.error("Error fetching form response:", error);
+                res.status(500).json({ error: "Internal Server Error" });
+            }
+        });
+
+        router.get("/:id/responders/:username", validateRequest({
+            params: {
+                id: { type: "identifier" },
+                username: { type: "string" }
+            }
+        }), async (req, res) => {
+            try {
+                const form = await formManager.getFormById(req.params.id);
+                if (!form) return res.status(404).json({ error: "Form not found" });
+
+                if (req.user.role !== "admin" &&
+                    form.created_by !== req.user.username &&
+                    req.params.username !== req.user.username) {
+                    return res.status(403).json({ error: "Forbidden" });
+                }
+
+                const responses = await formManager.getFormResponsesByResponder(req.params.id, req.params.username);
+                res.json(responses);
             } catch (error) {
                 console.error("Error fetching form responses by responder:", error);
                 res.status(500).json({ error: "Internal Server Error" });
             }
-        })
+        });
 
         /**
          * POST /:id/responses
@@ -901,6 +1044,9 @@ class FormRouter {
 
                 const response = await formManager.getFormResponseById(responseId);
                 if (!response) {
+                    return res.status(404).json({ error: "Response not found" });
+                }
+                if (String(response.form_id) !== String(formId)) {
                     return res.status(404).json({ error: "Response not found" });
                 }
 
