@@ -2,7 +2,7 @@
 
 // Carga una única referencia a cada colección para que las vistas trabajen
 // siempre sobre los datos actualizados que mantiene API.
-const { projects, discussions, news } = API.loadData();
+const { projects, discussions, news, forms } = API.loadData();
 
 // Referencia al body del contenido
 const app = $("#application")
@@ -61,6 +61,19 @@ function renderPage() {
         return;
     }
 
+    if (location.hash === "#formularios") {
+        renderForms();
+        return;
+    }
+
+    // If "#form-reply-<ID>", render the dedicated form response page.
+    const formReplyMatch = location.hash.match(/^#form-reply-([A-Za-z0-9_-]+)$/);
+    const formReply = formReplyMatch && API.findForm(formReplyMatch[1]);
+    if (formReplyMatch) {
+        renderFormReply(formReply);
+        return;
+    }
+
     // Si el hash es "#proyecto-<ID>", renderiza la vista detallada del proyecto.
     const projectMatch = location.hash.match(/^#proyecto-([A-Za-z0-9_-]+)$/);
     const currentProject = projectMatch && API.findProject(projectMatch[1]);
@@ -77,6 +90,13 @@ function renderPage() {
         return;
     }
 
+    // Si el hash es "#form-<ID>", renderiza la vista de formulario
+    const formMatch = location.hash.match(/^#form-([A-Za-z0-9_-]+)$/);
+    const currentForm = formMatch && API.findForm(formMatch[1]);
+    if (currentForm) {
+        renderForm(currentForm);
+        return;
+    }
 
     // Si el hash no coincide con ninguna de las condiciones anteriores, renderiza la lista de proyectos.
     renderProjects();

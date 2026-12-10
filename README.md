@@ -13,6 +13,9 @@ Human labor was used for structuring, polishing the interface and refactoring th
 5. Finally, run the entry point in the server directory (server/main.js): `node main.js`
 6. Open the website in your brower via the specified host and port in the `.env` file.
 
+## Development login
+When `NODE_ENV` is not set to `production`, the user menu includes a one-click development login. It creates or reuses the reserved `dev_dummy` account (`Development User`, member role) and starts a regular server session; no Discord account is required. Set `NODE_ENV=production` to disable the endpoint and hide the menu option. The reserved username must not already belong to an admin or a Discord-linked user. For plain HTTP development environments, set `COOKIE_SECURE=false`; HTTPS deployments should keep it enabled.
+
 
 ## TODO:
 - Add forms

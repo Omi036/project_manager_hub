@@ -5,6 +5,11 @@
 const newsForm = $("#news_form")
 const newsDialog = $("#news_dialog");
 
+const formForm = $("#forms_form")
+const formDialog = $("#forms_dialog")
+const formQuestionForm = $("#form_question_editor")
+const formQuestionDialog = $("#form_question_dialog")
+
 const ACCENTS = {
     blue: {
         label: "Azul",
@@ -654,6 +659,35 @@ function openNews(newsId) {
     $("#news_title_input").focus();
 }
 
+function openForms(formId) {
+    const form = formId ? API.findForm(formId) : null
+    formForm.innerHTML = `
+        <h2>${form ? "Editar formulario" : "Nuevo formulario"}</h2>
+
+        <label>Título
+            <input type="text" name="title" id="form_title_input" maxlength="160" required value="${esc(form ? form.title : "")}">
+        </label>
+
+        <label>Descripción
+            <textarea name="description" id="form_description_input" rows="3" required>${esc(form ? form.description : "")}</textarea>
+        </label>
+
+        <label>Respuestas permitidas por persona
+            <input type="number" name="max_responses" class="stylized" id="form_limit_input" value="${esc(form ? form.max_responses : 1)}" min="1" step="1">
+        </label>
+
+        <p id="form-create-error" class="form-error" role="alert"></p>
+
+        <div class="actions">
+            <button type="button" class="btn" data-fcancel>Cancelar</button>
+            <button type="submit" class="btn pri">${form ? "Editar formulario" : "Guardar formulario"}</button>
+        </div>
+    `;
+
+
+    formDialog.showModal();
+    $("#form_title_input").focus();
+}
 
 // Escucha el evento de envío del formulario de noticias para crear o actualizar una noticia
 newsForm.addEventListener("submit", async (event) => {
@@ -713,11 +747,15 @@ document.addEventListener("click", (event) => {
 
     // Boton de cerrar el diálogo de noticias
     } else if (button.dataset.ncancel !== undefined) newsDialog.close();
+    else if (button.dataset.newforms !== undefined) openForms();
+    else if (button.dataset.fcancel !== undefined) formDialog.close();
+    else if (button.hasAttribute("data-cancel-question-dialog")) formQuestionDialog.close();
 });
 
 
 // Redirige al usuario a la sección de noticias cuando se hace clic en el botón de noticias
 $("#news_button").onclick = () => {location.hash = "noticias"};
+$("#forms_button").onclick = () => {location.hash = "formularios"};
 
 // Escucha los cambios en el hash de la URL para actualizar la vista de la aplicación y cerrar cualquier sección expandida.
 window.addEventListener("hashchange", () => {
@@ -729,6 +767,6 @@ window.addEventListener("hashchange", () => {
 
 // Renderiza la vista inicial de la aplicación al cargar la página
 refreshUI();
-Promise.all([API.restoreSession(), API.loadUsers(), API.loadProjects(), API.loadDiscussions(), API.loadNews()])
+Promise.all([API.restoreSession(), API.loadUsers(), API.loadProjects(), API.loadDiscussions(), API.loadNews(), API.loadForms()])
     .then(() => refreshUI())
     .catch(() => refreshUI());

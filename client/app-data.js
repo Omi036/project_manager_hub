@@ -20,6 +20,9 @@ class API {
     static #projects = [];
     static #discussions = [];
     static #news = [];
+    static #forms = [];
+    static #formsError = null;
+    static #formsLoading = false;
     static #discussionError = null;
     static #projectsError = null;
     static #discussionsLoading = false;
@@ -77,11 +80,14 @@ class API {
         API.#projects.length = 0;
         API.#discussions.length = 0;
         API.#news.length = 0;
+        API.#forms.length = 0;
+        API.#formsError = null;
 
         return {
             projects: API.#projects,
             discussions: API.#discussions,
             news: API.#news,
+            forms: API.#forms
         };
     }
 
@@ -206,6 +212,8 @@ class API {
 
     static get discussionError() { return API.#discussionError }
     static get discussionsLoading() { return API.#discussionsLoading }
+    static get formsError() { return API.#formsError }
+    static get formsLoading() { return API.#formsLoading }
 
     // Carga todas las discusiones desde la API y las almacena en memoria.
     static async loadDiscussions() {
@@ -238,6 +246,39 @@ class API {
 
         } finally {
             API.#discussionsLoading = false;
+        }
+    }
+
+    static async loadForms() {
+        API.#formsLoading = true;
+        API.#formsError = null;
+        try {
+            const forms = await API.#requestJson("/api/forms/all");
+            if (!Array.isArray(forms)) throw new Error("La API devolvió formularios inválidos");
+
+            const hydrated = await Promise.all(forms.map(async (form) => {
+                const questions = await API.#requestJson(`/api/forms/${encodeURIComponent(form.id)}/questions`);
+                return {
+                    id: form.id,
+                    title: form.title,
+                    description: form.description,
+                    max_responses: form.max_responses,
+                    created_by: form.created_by,
+                    created_at: form.created_at,
+                    questions: Array.isArray(questions) ? questions : []
+                };
+            }));
+
+            API.#forms.splice(0, API.#forms.length, ...hydrated);
+            return API.#forms;
+
+        } catch (error) {
+            API.#formsError = error;
+            API.#forms.length = 0;
+            console.error("No se pudieron cargar los formularios:", error);
+            throw error;
+        } finally {
+            API.#formsLoading = false;
         }
     }
 
@@ -295,6 +336,34 @@ class API {
         const authorizeUrl = `${API.#apiBaseUrl}/auth/discord`;
         location.assign(authorizeUrl);
         return authorizeUrl;
+    }
+
+    static async checkDevelopmentLoginAvailability() {
+        try {
+            const response = await API.#sendAuthedRequest("/auth/dev/availability");
+            if (!response.ok) throw new Error(`Availability check failed (${response.status})`);
+
+            const payload = await response.json();
+            if (typeof payload.enabled !== "boolean") {
+                throw new Error("Availability response was invalid");
+            }
+            return payload.enabled;
+        } catch (error) {
+            console.error("No se pudo comprobar el acceso de desarrollo:", error);
+            return false;
+        }
+    }
+
+    static async loginWithDevelopmentAccount() {
+        const response = await API.#sendAuthedRequest("/auth/dev", { method: "POST" });
+        if (!response.ok) {
+            const payload = await response.json().catch(() => null);
+            throw new Error(payload?.error || `Development login failed (${response.status})`);
+        }
+
+        const user = await API.restoreSession();
+        if (!user) throw new Error("The development session could not be restored");
+        return user;
     }
 
     // Cierra la sesión en el servidor.
@@ -517,5 +586,137 @@ class API {
 
         API.findDiscussion(discussionId)?.messages.push(message);
         return message;
+    }
+
+
+    // ==== FORMS ====
+    static findForm(formId) {
+        formId = parseInt(formId, 10);
+        return API.#forms.find((form) => form.id === formId);
+    }
+
+    static async createForm({ title, description, max_responses }) {
+        const form = await API.#requestJson("/api/forms/create", {
+            method: "POST",
+            body: JSON.stringify({ title, description, max_responses }),
+        });
+        form.questions = [];
+        API.#forms.unshift(form);
+        return form;
+    }
+
+    static async deleteForm(formId) {
+        formId = parseInt(formId, 10);
+        const form = API.findForm(formId);
+        if (!form) return false;
+
+        await API.#requestJson(`/api/forms/${encodeURIComponent(formId)}/delete`, { method: "DELETE" });
+        API.#forms.splice(API.#forms.indexOf(form), 1);
+        return true;
+    }
+
+    static async updateForm(formId, changes) {
+        formId = parseInt(formId, 10);
+        const form = API.findForm(formId);
+        if (!form) throw new Error("Formulario no encontrado");
+
+        const updated = await API.#requestJson(`/api/forms/${encodeURIComponent(formId)}/update`, {
+            method: "PUT",
+            body: JSON.stringify(changes),
+        });
+        const position = API.#forms.findIndex((entry) => entry.id === formId);
+        if (position >= 0) API.#forms.splice(position, 1, { ...form, ...updated, questions: form.questions });
+        return updated;
+    }
+
+    static async createFormQuestion(formId, question) {
+        formId = parseInt(formId, 10);
+        const form = API.findForm(formId);
+        if (!form) throw new Error("Formulario no encontrado");
+
+        const createdQuestion = await API.#requestJson(`/api/forms/${encodeURIComponent(formId)}/questions`, {
+            method: "POST",
+            body: JSON.stringify(question),
+        });
+        form.questions.push(createdQuestion);
+        return createdQuestion;
+    }
+
+    static async updateFormQuestion(formId, questionId, question) {
+        formId = parseInt(formId, 10);
+        const form = API.findForm(formId);
+        if (!form) throw new Error("Formulario no encontrado");
+
+        const updatedQuestion = await API.#requestJson(`/api/forms/${encodeURIComponent(formId)}/questions/${encodeURIComponent(questionId)}`, {
+            method: "PUT",
+            body: JSON.stringify(question),
+        });
+        const index = form.questions.findIndex((entry) => String(entry.id) === String(questionId));
+        if (index >= 0) form.questions.splice(index, 1, updatedQuestion);
+        return updatedQuestion;
+    }
+
+    static async reorderFormQuestions(formId, questionIds) {
+        formId = parseInt(formId, 10);
+        const form = API.findForm(formId);
+        if (!form) throw new Error("Formulario no encontrado");
+
+        const questions = await API.#requestJson(`/api/forms/${encodeURIComponent(formId)}/questions/order`, {
+            method: "PUT",
+            body: JSON.stringify({ questionIds }),
+        });
+        form.questions.splice(0, form.questions.length, ...questions);
+        return questions;
+    }
+
+    static async deleteFormQuestion(formId, questionId) {
+        formId = parseInt(formId, 10);
+        const form = API.findForm(formId);
+        if (!form) throw new Error("Formulario no encontrado");
+
+        await API.#requestJson(`/api/forms/${encodeURIComponent(formId)}/questions/${encodeURIComponent(questionId)}`, {
+            method: "DELETE",
+        });
+        form.questions = form.questions.filter((entry) => String(entry.id) !== String(questionId));
+        return true;
+    }
+
+    static async submitFormResponse(formId, response) {
+        formId = parseInt(formId, 10);
+        const form = API.findForm(formId);
+        if (!form) throw new Error("Formulario no encontrado");
+
+        return API.#requestJson(`/api/forms/${encodeURIComponent(formId)}/responses`, {
+            method: "POST",
+            body: JSON.stringify({ response }),
+        });
+    }
+
+    static async getFormResponses(formId) {
+        return API.#requestJson(`/api/forms/${encodeURIComponent(formId)}/responses`);
+    }
+
+    static async getFormResponse(formId, responseId) {
+        return API.#requestJson(`/api/forms/${encodeURIComponent(formId)}/responses/${encodeURIComponent(responseId)}`);
+    }
+
+    static async getFormResponsesByUser(formId, username) {
+        return API.#requestJson(`/api/forms/${encodeURIComponent(formId)}/responders/${encodeURIComponent(username)}`);
+    }
+
+    static async deleteFormResponse(formId, responseId) {
+        await API.#requestJson(`/api/forms/${encodeURIComponent(formId)}/responses/${encodeURIComponent(responseId)}`, {
+            method: "DELETE",
+        });
+        return true;
+    }
+
+    static async hasRespondedToForm(formId) {
+        formId = parseInt(formId, 10);
+        const form = API.findForm(formId);
+        if (!form) return false;
+
+        const responses = await API.getFormResponsesByUser(formId, API.ME);
+        return Array.isArray(responses) && responses.length > 0;
     }
 }

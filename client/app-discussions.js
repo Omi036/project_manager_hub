@@ -14,8 +14,13 @@ const navToggle = $("#navigation_toggle_button");
 const user_menu = $("#user_menu")
 const avatarButton = $("#user_avatar_button");
 const loginDiscordButton = user_menu.querySelector("[data-login-discord]");
+const loginDevelopmentButton = user_menu.querySelector("[data-login-development]");
 
 const updateLoginButton = () => { loginDiscordButton.hidden = API.isAuthenticated};
+
+API.checkDevelopmentLoginAvailability().then((enabled) => {
+    loginDevelopmentButton.hidden = !enabled;
+});
 
 
 // Convierte un texto en un slug válido para usar en URLs o identificadores.
@@ -536,6 +541,14 @@ user_menu.addEventListener("click", (event) => {
         });
     }
     if (menuButton.dataset.loginDiscord !== undefined) API.loginWithDiscord();
+    if (menuButton.dataset.loginDevelopment !== undefined) {
+        API.loginWithDevelopmentAccount()
+            .then(() => location.replace(location.pathname))
+            .catch((error) => {
+                console.error("No se pudo iniciar sesión con la cuenta de desarrollo:", error);
+                window.alert("No se pudo iniciar sesión con la cuenta de desarrollo.");
+            });
+    }
     if (menuButton.dataset.openSettings !== undefined) openSettings();
 });
 
