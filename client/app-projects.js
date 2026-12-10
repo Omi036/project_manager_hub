@@ -66,6 +66,14 @@ function renderPage() {
         return;
     }
 
+    // If "#form-replies-<ID>", render the form response management page.
+    const formRepliesMatch = location.hash.match(/^#form-replies-([A-Za-z0-9_-]+)$/);
+    const formReplies = formRepliesMatch && API.findForm(formRepliesMatch[1]);
+    if (formRepliesMatch) {
+        renderFormReplies(formReplies);
+        return;
+    }
+
     // If "#form-reply-<ID>", render the dedicated form response page.
     const formReplyMatch = location.hash.match(/^#form-reply-([A-Za-z0-9_-]+)$/);
     const formReply = formReplyMatch && API.findForm(formReplyMatch[1]);

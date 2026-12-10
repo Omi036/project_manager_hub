@@ -312,7 +312,7 @@ function formAnswerControl(question) {
 }
 
 function getFormIdFromHash() {
-    return location.hash.match(/^#form-(?:reply-)?([A-Za-z0-9_-]+)$/)?.[1] || null;
+    return location.hash.match(/^#form-(?:(?:reply|replies)-)?([A-Za-z0-9_-]+)$/)?.[1] || null;
 }
 
 function formResponseLimitReached(form) {
@@ -364,7 +364,7 @@ function ensureFormRespondentState(form) {
 
 function formResponseReviewMarkup(form) {
     if (!formReviewState.visible || formReviewState.formId !== form.id) {
-        return '<button class="btn" data-show-responses>Ver respuestas</button>';
+        return '<p class="muted">No hay respuestas disponibles.</p>';
     }
     if (formReviewState.loading) return '<p role="status">Cargando respuestas…</p>';
     if (formReviewState.error) {
@@ -441,7 +441,10 @@ function renderForm(form) {
                 <div class="form-actions">
                     ${canOpenReply ? `<button class="btn pri" data-answer-form="${esc(form.id)}">Responder formulario</button>` : ""}
                     <button class="btn" data-form-back>Volver a formularios</button>
-                    ${canManage ? `<button class="btn" data-edit-form="${esc(form.id)}">Editar</button>` : ""}
+                    ${canManage ? `
+                        <button class="btn" data-form-responses="${esc(form.id)}">Ver respuestas</button>
+                        <button class="btn" data-edit-form="${esc(form.id)}">Editar</button>
+                    ` : ""}
                     ${API.isAuthenticated && API.userCanDeleteItem(form) ? `<button class="btn del" data-delete-form="${esc(form.id)}">Eliminar</button>` : ""}
                 </div>
             </header>
@@ -473,12 +476,61 @@ function renderForm(form) {
                 <div class="form-question-list">${questions || '<p class="muted">Aún no se han añadido preguntas.</p>'}</div>
             </section>
             ${!canManage && respondentStatus ? `<section class="panel form-response-status">${respondentStatus}</section>` : ""}
-            ${canManage ? `
-                <section class="panel form_answers_panel">
-                    <h2>Gestión de respuestas</h2>
-                    ${formResponseReviewMarkup(form)}
-                </section>
-            ` : ""}
+        </section>
+    `);
+}
+
+function ensureFormReviewState(form) {
+    if (formReviewState.formId === form.id &&
+        (formReviewState.loading || formReviewState.error || formReviewState.visible)) return;
+
+    formReviewState = { formId: form.id, responses: [], loading: true, error: null, visible: true, selectedId: null };
+    API.getFormResponses(form.id).then((responses) => {
+        if (formReviewState.formId !== form.id) return;
+        formReviewState = {
+            formId: form.id,
+            responses,
+            loading: false,
+            error: null,
+            visible: true,
+            selectedId: responses[0]?.id ?? null,
+        };
+        if (location.hash === `#form-replies-${form.id}`) render();
+    }).catch((error) => {
+        if (formReviewState.formId !== form.id) return;
+        formReviewState = { formId: form.id, responses: [], loading: false, error, visible: true, selectedId: null };
+        if (location.hash === `#form-replies-${form.id}`) render();
+    });
+}
+
+function renderFormReplies(form) {
+    if (!form) {
+        setAppDOM('<div class="empty"><h2>Formulario no encontrado</h2><button class="btn" data-form-back>Ver formularios</button></div>');
+        return;
+    }
+
+    if (!API.isAuthenticated || !API.userCanEditItem(form)) {
+        setAppDOM('<div class="empty"><h2>No tienes permiso para ver estas respuestas</h2><button class="btn" data-form-overview="' + esc(form.id) + '">Volver al formulario</button></div>');
+        return;
+    }
+
+    ensureFormReviewState(form);
+    setAppDOM(`
+        <section class="form-view">
+            <header class="form-header">
+                <div>
+                    <p class="form-eyebrow">Respuestas del formulario</p>
+                    <h1>${esc(form.title)}</h1>
+                    <p>${esc(form.description || "")}</p>
+                </div>
+                <div class="form-actions">
+                    <button class="btn" data-form-overview="${esc(form.id)}">Volver al formulario</button>
+                </div>
+            </header>
+            <section class="panel form_answers_panel">
+                <h2>Gestión de respuestas</h2>
+                ${formResponseReviewMarkup(form)}
+            </section>
         </section>
     `);
 }
@@ -827,6 +879,9 @@ document.addEventListener("click", async (event) => {
 
     } else if (button.dataset.formOverview) {
         location.hash = `form-${button.dataset.formOverview}`;
+
+    } else if (button.dataset.formResponses) {
+        location.hash = `form-replies-${button.dataset.formResponses}`;
 
     } else if (button.hasAttribute("data-form-back")) {
         editingForm = false;
