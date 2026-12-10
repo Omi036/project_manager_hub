@@ -362,7 +362,7 @@ input[type=color]{width:46px;height:34px;padding:2px;border:1px solid var(--line
 .top{box-shadow:none;border-bottom:1px solid var(--line);gap:10px}
 .search_bar{max-width:320px}
 .search_bar input{height:38px;border-radius:10px 17px 17px 17px;background:color-mix(in srgb,var(--soft) 55%,var(--surface));border:1px solid var(--line)}
-.btn{border-radius:20px}
+.btn{border-radius:10px}
 .btn.icon.notifications_button{display:none;position:relative}
 .dot{position:absolute;top:8px;right:9px;width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 2px var(--surface)}
 .dot[hidden]{display:none}
@@ -511,8 +511,7 @@ body::before{background:var(--accent)}
 
 .form-header,
 .form-actions,
-.form-card,
-.form-availability-row {
+.form-card {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -715,12 +714,117 @@ input.stylized {
 
 .form-availability {
     display: grid;
-    gap: 8px;
+    gap: 12px;
+    max-width: 520px;
 }
 
-.form-availability-row > input,
-.form-availability-row > select {
-    flex: 1;
+.form-availability-month {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: fit-content;
+}
+
+.form-availability-month-step {
+    min-width: 40px;
+    justify-content: center;
+    padding: 6px 10px;
+    border-radius: 8px;
+}
+
+.form-availability-month-step:disabled {
+    border-color: var(--line);
+    background: var(--bg);
+    cursor: not-allowed;
+    opacity: .45;
+}
+
+.form-availability-month-label {
+    min-width: 150px;
+    font-weight: 600;
+    text-align: center;
+    text-transform: capitalize;
+}
+
+.form-availability-calendar {
+    display: grid;
+    gap: 6px;
+}
+
+.form-availability-weekdays,
+.form-availability-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.form-availability-weekdays {
+    color: var(--mute);
+    font-size: .85rem;
+    text-align: center;
+}
+
+.form-availability-weekdays span {
+    padding: 4px 0;
+}
+
+.form-availability-day {
+    display: flex;
+    min-width: 0;
+    min-height: 48px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 2px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+    transition: all 100ms ease
+}
+
+.form-availability-day:hover,
+.form-availability-day.is-selected {
+    border-color: var(--accent);
+    background: var(--soft);
+}
+
+.form-availability-day.is-selected {
+    border-color: var(--availability-priority-color);
+    background: color-mix(in srgb, var(--availability-priority-color) 20%, transparent);
+    color: #17202a;
+}
+
+.form-availability-day:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.form-availability-day:disabled {
+    border-style: dashed;
+    background: var(--bg);
+    color: var(--mute);
+    cursor: not-allowed;
+    opacity: .55;
+}
+
+.form-availability-day-number {
+    line-height: 1.2;
+}
+
+.form-availability-day-preference {
+    font-size: .7rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.form-availability-hint {
+    margin: 0;
+    color: var(--mute);
+    font-size: .875rem;
 }
 
 .form-error {
@@ -804,9 +908,14 @@ input.stylized {
         grid-template-columns: 1fr;
     }
 
-    .form-availability-row {
-        align-items: stretch;
-        flex-wrap: wrap;
+    .form-availability-weekdays,
+    .form-availability-days {
+        gap: 4px;
+    }
+
+    .form-availability-day {
+        min-height: 42px;
+        border-radius: 8px;
     }
 }
 

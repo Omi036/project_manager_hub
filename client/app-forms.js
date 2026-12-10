@@ -161,7 +161,14 @@ function renderForms() {
     `);
 }
 
-function formConfigMarkup(type, config = {}) {
+function formConfigMarkup(type, raw_config = "{}") {
+    var config
+    try {
+        config = JSON.parse(raw_config)
+    } catch(err) {
+        config = raw_config
+    }
+
     const input = (label, name, value, options = "") => `
         <label>${label}<input name="${name}" type="number" ${options} value="${value == null ? "" : esc(value)}"></label>
     `;
@@ -241,10 +248,6 @@ function formQuestionCard(question, canManage, index, canReorder) {
             </div>
             ${canManage ? `
                 <div class="form-actions">
-                    ${canReorder ? `
-                        <button class="btn" type="button" data-move-question-up="${esc(question.id)}" aria-label="Mover ${esc(question.title)} arriba"${index === 0 || formQuestionOrderSaving ? " disabled" : ""}>↑</button>
-                        <button class="btn" type="button" data-move-question-down="${esc(question.id)}" aria-label="Mover ${esc(question.title)} abajo"${index === formQuestionOrderDraft.questionIds.length - 1 || formQuestionOrderSaving ? " disabled" : ""}>↓</button>
-                    ` : ""}
                     <button class="btn" data-edit-question="${esc(question.id)}">Editar</button>
                     <button class="btn del" data-delete-question="${esc(question.id)}">Eliminar</button>
                 </div>
@@ -253,8 +256,157 @@ function formQuestionCard(question, canManage, index, canReorder) {
     `;
 }
 
+function currentAvailabilityMonth() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function availabilityMonthLabel(monthValue) {
+    const [year, month] = monthValue.split("-").map(Number);
+    return new Date(year, month - 1, 1).toLocaleDateString("es-ES", {
+        month: "long",
+        year: "numeric",
+    });
+}
+
+function availabilityMonthNavigationMarkup(monthValue, from, to) {
+    const fromMonth = from ? from.slice(0, 7) : "";
+    const toMonth = to ? to.slice(0, 7) : "";
+    const invalidRange = Boolean(fromMonth && toMonth && fromMonth > toMonth);
+    const previousDisabled = invalidRange || Boolean(fromMonth && monthValue <= fromMonth);
+    const nextDisabled = invalidRange || Boolean(toMonth && monthValue >= toMonth);
+
+    return `
+        <div class="form-availability-month">
+            <button type="button" class="btn form-availability-month-step" data-availability-month-step="-1" aria-label="Mes anterior"${previousDisabled ? " disabled" : ""}>&lt;</button>
+            <span class="form-availability-month-label" data-availability-month-label aria-live="polite">${esc(availabilityMonthLabel(monthValue))}</span>
+            <button type="button" class="btn form-availability-month-step" data-availability-month-step="1" aria-label="Mes siguiente"${nextDisabled ? " disabled" : ""}>&gt;</button>
+        </div>
+    `;
+}
+
+function availabilityDayLabel(date, preference) {
+    const [year, month, day] = date.split("-").map(Number);
+    const label = new Date(year, month - 1, day).toLocaleDateString("es-ES", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+    });
+    return `${label}: ${preference ? `preferencia ${preference}` : "sin preferencia"}`;
+}
+
+function availabilityPriorityColor(preference, levels) {
+    const minColor = [255, 26, 102];
+    const maxColor = [22, 223, 95];
+    const progress = levels === 1 ? 1 : (preference - 1) / (levels - 1);
+    return `#${minColor.map((start, index) => {
+        const channel = Math.round(start + (maxColor[index] - start) * progress);
+        return channel.toString(16).padStart(2, "0");
+    }).join("")}`;
+}
+
+function availabilityCalendarMarkup(monthValue, from, to, preferences = {}, levels = 1) {
+    const [year, month] = monthValue.split("-").map(Number);
+    const firstWeekday = (new Date(year, month - 1, 1).getDay() + 6) % 7;
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const cells = Array.from({ length: firstWeekday }, () => '<span aria-hidden="true"></span>');
+
+    for (let day = 1; day <= daysInMonth; day += 1) {
+        const date = `${monthValue}-${String(day).padStart(2, "0")}`;
+        const preference = Number(preferences[date]) || 0;
+        const locked = Boolean((from && date < from) || (to && date > to));
+        const colorStyle = preference
+            ? ` style="--availability-priority-color: ${availabilityPriorityColor(preference, levels)}"`
+            : "";
+        cells.push(`
+            <button type="button" class="form-availability-day${preference ? " is-selected" : ""}" data-availability-day data-date="${date}" data-preference="${preference}"${colorStyle} aria-label="${esc(availabilityDayLabel(date, preference))}" aria-pressed="${preference > 0}"${locked ? " disabled" : ""}>
+                <span class="form-availability-day-number">${day}</span>
+                <span class="form-availability-day-preference"${preference ? "" : " hidden"}>${preference ? `P${preference}` : ""}</span>
+            </button>
+        `);
+    }
+
+    return `
+        <div class="form-availability-weekdays" aria-hidden="true">
+            ${["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((weekday) => `<span>${weekday}</span>`).join("")}
+        </div>
+        <div class="form-availability-days">
+            ${cells.join("")}
+        </div>
+    `;
+}
+
+function updateAvailabilityPreference(button, direction) {
+    const wrapper = button.closest(".form-availability");
+    const preferences = JSON.parse(wrapper.dataset.preferences || "{}");
+    const currentPreference = Number(button.dataset.preference) || 0;
+    const maxPreference = Number(wrapper.dataset.preferenceLevels);
+    const preference = currentPreference === 0
+        ? (direction > 0 ? 1 : maxPreference)
+        : direction > 0
+            ? (currentPreference === maxPreference ? 0 : currentPreference + 1)
+            : (currentPreference === 1 ? maxPreference : currentPreference - 1);
+
+    const date = button.dataset.date;
+    if (preference === 0) {
+        delete preferences[date];
+    } else {
+        preferences[date] = preference;
+    }
+    wrapper.dataset.preferences = JSON.stringify(preferences);
+
+    button.dataset.preference = String(preference);
+    button.classList.toggle("is-selected", preference > 0);
+    button.setAttribute("aria-pressed", String(preference > 0));
+    button.setAttribute("aria-label", availabilityDayLabel(date, preference));
+    if (preference > 0) {
+        button.style.setProperty("--availability-priority-color", availabilityPriorityColor(preference, maxPreference));
+    } else {
+        button.style.removeProperty("--availability-priority-color");
+    }
+    const preferenceLabel = button.querySelector(".form-availability-day-preference");
+    preferenceLabel.textContent = preference ? `P${preference}` : "";
+    preferenceLabel.hidden = preference === 0;
+}
+
+function updateAvailabilityMonth(wrapper, direction) {
+    const monthValue = wrapper.dataset.month;
+    const [year, month] = monthValue.split("-").map(Number);
+    const nextDate = new Date(year, month - 1 + direction, 1);
+    const nextMonth = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, "0")}`;
+    const fromMonth = wrapper.dataset.from ? wrapper.dataset.from.slice(0, 7) : "";
+    const toMonth = wrapper.dataset.to ? wrapper.dataset.to.slice(0, 7) : "";
+
+    if ((fromMonth && toMonth && fromMonth > toMonth) ||
+        (fromMonth && nextMonth < fromMonth) ||
+        (toMonth && nextMonth > toMonth)) return;
+
+    wrapper.dataset.month = nextMonth;
+    wrapper.querySelector("[data-availability-month-label]").textContent = availabilityMonthLabel(nextMonth);
+    wrapper.querySelector('[data-availability-month-step="-1"]').disabled =
+        Boolean((fromMonth && nextMonth <= fromMonth) || (fromMonth && toMonth && fromMonth > toMonth));
+    wrapper.querySelector('[data-availability-month-step="1"]').disabled =
+        Boolean((toMonth && nextMonth >= toMonth) || (fromMonth && toMonth && fromMonth > toMonth));
+    const preferences = JSON.parse(wrapper.dataset.preferences || "{}");
+    wrapper.querySelector("[data-availability-calendar]").innerHTML = availabilityCalendarMarkup(
+        nextMonth,
+        wrapper.dataset.from,
+        wrapper.dataset.to,
+        preferences,
+        Number(wrapper.dataset.preferenceLevels)
+    );
+}
+
 function formAnswerControl(question) {
-    const config = question.question || {};
+    const raw_config = question.question || {};
+    var config
+    try {
+        config = JSON.parse(raw_config)
+    } catch(err) {
+        config = raw_config
+    }
+
     const id = esc(question.id);
     const controlAttrs = `data-answer="${id}"`;
     const requiredMark = question.required ? '<span class="form-required">Obligatoria</span>' : "";
@@ -288,16 +440,18 @@ function formAnswerControl(question) {
             ${Number.isFinite(config.maximum) ? `<small>Máximo: ${config.maximum}</small>` : ""}
         `;
     } else if (question.type === "availability") {
-        const levels = Math.max(1, Number(config.preferenceLevels) || 1);
+        const levels = Math.max(1, Math.floor(Number(config.preferenceLevels)) || 1);
+        const from = config.from ? String(config.from).slice(0, 10) : "";
+        const to = config.to ? String(config.to).slice(0, 10) : "";
+        const initialDate = /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(from) ? from : currentAvailabilityMonth();
+        let initialMonth = initialDate.slice(0, 7);
+        if (!from && to && initialMonth > to.slice(0, 7)) initialMonth = to.slice(0, 7);
         control = `
-            <div class="form-availability" data-availability="${id}">
-                <div class="form-availability-row">
-                    <input type="date" data-availability-date min="${esc(config.from ? String(config.from).slice(0, 10) : "")}" max="${esc(config.to ? String(config.to).slice(0, 10) : "")}" aria-label="Fecha disponible">
-                    <select data-availability-preference aria-label="Preferencia">
-                        ${Array.from({ length: levels }, (_, index) => `<option value="${index + 1}">Preferencia ${index + 1}</option>`).join("")}
-                    </select>
+            <div class="form-availability" data-availability="${id}" data-preference-levels="${levels}" data-from="${esc(from)}" data-to="${esc(to)}" data-month="${initialMonth}" data-preferences="{}">
+                ${availabilityMonthNavigationMarkup(initialMonth, from, to)}
+                <div class="form-availability-calendar" data-availability-calendar>
+                    ${availabilityCalendarMarkup(initialMonth, from, to, {}, levels)}
                 </div>
-                <button class="btn" type="button" data-add-availability="${id}">Añadir fecha</button>
             </div>
         `;
     }
@@ -611,12 +765,10 @@ function readFormResponse(form, questions) {
         if (question.type === "multiple_choice" || question.type === "checkbox") {
             value = controls.filter((control) => control.checked).map((control) => control.value);
         } else if (question.type === "availability") {
-            value = Array.from(form.querySelectorAll(`[data-availability="${CSS.escape(String(question.id))}"] .form-availability-row`))
-                .map((row) => ({
-                    date: row.querySelector("[data-availability-date]").value,
-                    preference: Number(row.querySelector("[data-availability-preference]").value),
-                }))
-                .filter((entry) => entry.date);
+            const availability = form.querySelector(`[data-availability="${CSS.escape(String(question.id))}"]`);
+            value = Object.entries(JSON.parse(availability.dataset.preferences || "{}"))
+                .map(([date, preference]) => ({ date, preference: Number(preference) }))
+                .sort((left, right) => left.date.localeCompare(right.date));
         } else {
             const rawValue = controls[0]?.value ?? "";
             if (rawValue !== "") {
@@ -869,6 +1021,16 @@ document.addEventListener("click", async (event) => {
     const button = event.target.closest("button");
     if (!button) return;
 
+    if (button.hasAttribute("data-availability-month-step")) {
+        updateAvailabilityMonth(button.closest(".form-availability"), Number(button.dataset.availabilityMonthStep));
+        return;
+    }
+
+    if (button.hasAttribute("data-availability-day")) {
+        updateAvailabilityPreference(button, 1);
+        return;
+    }
+
     if (button.dataset.openform) {
         editingForm = false;
         editingFormQuestionId = null;
@@ -979,22 +1141,14 @@ document.addEventListener("click", async (event) => {
             formActionError = `No se pudo eliminar el formulario: ${error.message}`;
             render();
         }
-    } else if (button.dataset.addAvailability) {
-        const wrapper = button.closest(".form-availability");
-        const levels = wrapper.querySelector("[data-availability-preference]").options;
-        const row = document.createElement("div");
-        row.className = "form-availability-row";
-        row.innerHTML = `
-            <input type="date" data-availability-date aria-label="Fecha disponible">
-            <select data-availability-preference aria-label="Preferencia">${Array.from(levels, (option) => `<option value="${esc(option.value)}">${esc(option.textContent)}</option>`).join("")}</select>
-            <button class="btn" type="button" data-remove-availability aria-label="Quitar fecha">Quitar</button>
-        `;
-        wrapper.insertBefore(row, button);
-
-    } else if (button.hasAttribute("data-remove-availability")) {
-        const rows = button.closest(".form-availability").querySelectorAll(".form-availability-row");
-        if (rows.length > 1) button.closest(".form-availability-row").remove();
-
     } else if (button.dataset) {
     }
+});
+
+document.addEventListener("contextmenu", (event) => {
+    const button = event.target.closest("[data-availability-day]");
+    if (!button) return;
+
+    event.preventDefault();
+    updateAvailabilityPreference(button, -1);
 });
