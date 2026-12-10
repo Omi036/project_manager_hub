@@ -372,13 +372,16 @@ function formResponseReviewMarkup(form) {
     }
     if (!formReviewState.responses.length) return '<p class="muted">Aún no hay respuestas.</p>';
 
-    const selected = formReviewState.responses.find((response) => String(response.id) === String(formReviewState.selectedId));
+    const selected = formReviewState.responses.find((response) => String(response.id) == String(formReviewState.selectedId));
+
     const detail = selected ? `
         <article class="form-response-detail">
             <h3>Respuesta de ${esc(getUserByName(selected.responder).nick)}</h3>
             <p class="muted">${formatDate(selected.created_at)}</p>
             ${form.questions.map((question) => {
-                const value = selected.response?.[question.id];
+                const response = JSON.parse(selected.response)
+                const value = response?.[question.id];
+                
                 const display = Array.isArray(value)
                     ? value.map((entry) => typeof entry === "object" ? `${entry.date || ""} (preferencia ${entry.preference || ""})` : String(entry)).join(", ")
                     : value && typeof value === "object" ? JSON.stringify(value) : value;
