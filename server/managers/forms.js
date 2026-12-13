@@ -1,10 +1,11 @@
 const express = require("express");
 const { validateJsonBody, validateRequest } = require("../validation");
 class Form {
-    constructor(formManager, { id, title, description, max_responses, created_at, created_by }) {
+    constructor(formManager, { id, title, header_content, description, max_responses, created_at, created_by }) {
         this.formsManager = formManager;
         this.id = id;
         this.title = title;
+        this.header_content = header_content ?? "";
         this.description = description;
         this.max_responses = max_responses;
         this.created_at = created_at;
@@ -15,6 +16,7 @@ class Form {
         return {
             id: this.id,
             title: this.title,
+            header_content: this.header_content,
             description: this.description,
             max_responses: this.max_responses,
             created_at: this.created_at,
@@ -25,13 +27,14 @@ class Form {
 
 
 class FormQuestion {
-    constructor(formManager, { id, form_id, title, description, position, question, type, required }) {
+    constructor(formManager, { id, form_id, title, description, placeholder, position, question, type, required }) {
         this.formsManager = formManager;
 
         this.id = id;
         this.form_id = form_id;
         this.title = title;
         this.description = description;
+        this.placeholder = placeholder ?? "";
         this.position = position;
         this.question = question;
         this.type = type;
@@ -44,6 +47,7 @@ class FormQuestion {
             form_id: this.form_id,
             title: this.title,
             description: this.description,
+            placeholder: this.placeholder,
             position: this.position,
             question: this.question,
             type: this.type,
@@ -111,9 +115,15 @@ class FormManager {
      */
     async createForm(formData) {
         const [result] = await this.db.query(`
-            INSERT INTO forms (title, description, max_responses, created_by) 
-            VALUES (?, ?, ?, ?)
-        `, [formData.title, formData.description, formData.max_responses > 0 ? formData.max_responses : 1, formData.created_by]);
+            INSERT INTO forms (title, header_content, description, max_responses, created_by)
+            VALUES (?, ?, ?, ?, ?)
+        `, [
+            formData.title,
+            formData.header_content ?? "",
+            formData.description,
+            formData.max_responses > 0 ? formData.max_responses : 1,
+            formData.created_by,
+        ]);
         return this.getFormById(result.insertId);
     }
     
@@ -125,6 +135,7 @@ class FormManager {
     async updateForm(formId, formData) {
         const fields = {
             title: formData.title,
+            header_content: formData.header_content,
             description: formData.description,
             max_responses: formData.max_responses,
         }
@@ -193,14 +204,15 @@ class FormManager {
      */
     async createFormQuestion(formId, questionData) {
         const [result] = await this.db.query(`
-            INSERT INTO forms_questions (form_id, position, question, title, description, type, options, required) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO forms_questions (form_id, position, question, title, description, placeholder, type, options, required)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `, [
             formId, 
             questionData.position, 
             JSON.stringify(questionData.question),
             questionData.title, 
-            questionData.description, 
+            questionData.description,
+            questionData.placeholder ?? "",
             questionData.type, 
             JSON.stringify(questionData.options), 
             questionData.required]);
@@ -214,15 +226,19 @@ class FormManager {
      * @returns {Promise<FormQuestion|null>} The updated question if found, otherwise null.
      */
     async updateFormQuestion(questionId, questionData) {
+        const existingQuestion = questionData.placeholder === undefined
+            ? await this.getFormQuestionById(questionId)
+            : null;
         await this.db.query(`
             UPDATE forms_questions
-            SET position = ?, question = ?, title = ?, description = ?, type = ?, options = ?, required = ?
+            SET position = ?, question = ?, title = ?, description = ?, placeholder = ?, type = ?, options = ?, required = ?
             WHERE id = ?
         `, [
             questionData.position, 
             JSON.stringify(questionData.question),
             questionData.title, 
-            questionData.description, 
+            questionData.description,
+            questionData.placeholder ?? existingQuestion?.placeholder ?? "",
             questionData.type, 
             JSON.stringify(questionData.options), 
             questionData.required, 
@@ -617,6 +633,7 @@ class FormRouter {
          */
         router.post("/create", validateJsonBody({
             title: { type: "string", required: true },
+            header_content: { type: "string", required: false },
             description: { type: "string", required: true },
             max_responses: { type: "number", required: false }
         }), async (req, res) => {
@@ -640,6 +657,7 @@ class FormRouter {
                 nonEmpty: true,
                 fields: {
                     title: { type: "string", required: true },
+                    header_content: { type: "string", required: false },
                     description: { type: "string", required: true },
                     max_responses: { type: "number", required: true }
                 }
@@ -710,6 +728,7 @@ class FormRouter {
                 fields: {
                     title: { type: "string", required: true },
                     description: { type: "string", required: false },
+                    placeholder: { type: "string", required: false, maxLength: 200 },
                     type: { type: "string", required: true, enum: ['short_text', 'long_text', 'multiple_choice',
                                                                     'single_choice', 'rating_5', 'rating_10',
                                                                     'checkbox', 'date', 'availability', 'number'] },
@@ -798,6 +817,7 @@ class FormRouter {
                 fields: {
                     title: { type: "string", required: true },
                     description: { type: "string", required: false },
+                    placeholder: { type: "string", required: false, maxLength: 200 },
                     type: { type: "string", required: true, enum: ['short_text', 'long_text', 'multiple_choice',
                                                                     'single_choice', 'rating_5', 'rating_10',
                                                                     'checkbox', 'date', 'availability', 'number'] },

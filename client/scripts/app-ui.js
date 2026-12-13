@@ -166,6 +166,17 @@ const TABLER_ICONS = {
         "M9 15l6 -6",
         "M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464",
         "M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463"
+    ],
+    bubble: [
+        "M3 20l1.3 -3.9c-2.324 -3.437 -1.426 -7.872 2.1 -10.374c3.526 -2.501 8.59 -2.296 11.845 .48c3.255 2.777 3.695 7.266 1.029 10.501c-2.666 3.235 -7.615 4.215 -11.574 2.293l-4.7 1"
+    ],
+    form: [
+        "M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2",
+        "M9 5a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2"
+    ],
+    send: [
+        "M4.698 4.034l16.302 7.966l-16.302 7.966a.503 .503 0 0 1 -.546 -.124a.555 .555 0 0 1 -.12 -.568l2.468 -7.274l-2.468 -7.274a.555 .555 0 0 1 .12 -.568a.503 .503 0 0 1 .546 -.124",
+        "M6.5 12h14.5"
     ]
 };
 
@@ -204,6 +215,69 @@ function refreshUI() {
     updateLoginButton();
     render();
 };
+
+function renderSidebar() {
+    const renderItems = (containerId, items, dataAttribute, emptyMessage) => {
+        const latestItems = items
+            .slice()
+            .sort(getSorterByField("created_at"))
+            .slice(0, 4);
+        const container = $("#" + containerId);
+
+        const itemsMarkup = latestItems.length
+            ? latestItems.map((item) => `
+                <button type="button" class="sidebar_item" ${dataAttribute}="${esc(item.id)}" title="${esc(item.title)}">
+                    ${containerId == "sidebar_projects_list" ? tablerSvg("cube", 14) : ""}
+                    ${containerId == "sidebar_discussions_list" ? tablerSvg("bubble", 14) : ""}
+                    ${containerId == "sidebar_forms_list" ? tablerSvg("form", 14) : ""}
+                    ${esc(item.title)}
+                </button>
+            `).join("")
+            : `<p class="sidebar_empty">${emptyMessage}</p>`;
+        container.innerHTML = `<div class="sidebar_items_inner">${itemsMarkup}</div>`;
+    };
+
+    renderItems("sidebar_projects_list", projects, "data-open", "Aún no hay proyectos.");
+    renderItems("sidebar_discussions_list", discussions, "data-opendisc", "Aún no hay discusiones.");
+    renderItems("sidebar_forms_list", forms, "data-openform", "Aún no hay formularios.");
+}
+
+const sidebar = $("#app_sidebar");
+sidebar.addEventListener("click", (event) => {
+    const summary = event.target.closest(".sidebar_section > summary");
+    if (!summary) return;
+
+    event.preventDefault();
+    const section = summary.parentElement;
+    const isExpanded = section.open && !section.classList.contains("is-collapsed");
+
+    if (isExpanded) {
+        summary.setAttribute("aria-expanded", "false");
+        section.classList.add("is-collapsed", "is-collapsing");
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            section.open = false;
+            section.classList.remove("is-collapsing");
+        }
+        return;
+    }
+
+    summary.setAttribute("aria-expanded", "true");
+    section.open = true;
+    section.classList.add("is-collapsed");
+    section.classList.remove("is-collapsing");
+    section.querySelector(".sidebar_items").getBoundingClientRect();
+    section.classList.remove("is-collapsed");
+});
+
+sidebar.addEventListener("transitionend", (event) => {
+    if (event.propertyName !== "grid-template-rows" || !event.target.matches(".sidebar_items")) return;
+
+    const section = event.target.closest(".sidebar_section");
+    if (!section.classList.contains("is-collapsing")) return;
+
+    section.open = false;
+    section.classList.remove("is-collapsing");
+});
 
 // Centraliza la aplicación visual de los ajustes para que los cambios
 // de tema y color se reflejen sin recargar la página.
@@ -309,10 +383,11 @@ document.addEventListener("click", (event) => {
 applySettings();
 
 // Renderiza una sección lateral con un título, un contador, acciones y filas de contenido.
-const sideSection = (title, count, actionHtml, rowsHtml) => `
+const sideSection = (title, count, actionHtml, rowsHtml, svg, svgSize) => `
     <section class="panel side-section">
         <div class="panel-head">
             <div class="panel-title">
+                ${svg ? tablerSvg(svg, svgSize) : ""}
                 <h2>${title}</h2>
                 <span>${count}</span>
             </div>
@@ -430,6 +505,8 @@ function refreshBell() {
 
 // Escucha los clics en el botón de notificaciones de noticias
 $("#news_notifications_button").onclick = () => {location.hash = "noticias"};
+$("#sidebar_home_button").onclick = () => {location.hash = ""};
+$("#sidebar_forms_button").onclick = () => {location.hash = "formularios"};
 
 
 // Genera el HTML para la sección de estadísticas, incluyendo proyectos en progreso, noticias recientes y discusiones recientes.
@@ -517,6 +594,9 @@ const relationsHtml = (relations) => {
                 break;
 
             case "form": 
+                const form = API.findForm(relation.related_id)
+                title = form ? form.title : "Formulario ???";
+                metadata = relation.type + "-" + relation.related_id
                 break;
 
             case "contract":
@@ -527,6 +607,7 @@ const relationsHtml = (relations) => {
         <button class="chip relation ${relation.type}" data-related='${esc(metadata)}'>
             ${relation.type === "discussion" ? tablerSvg("messages", 32) : ""}
             ${relation.type === "link" ? tablerSvg("link", 32) : ""}
+            ${relation.type === "form" ? tablerSvg("form", 32) : ""}
             <div class="fc">
                 <p class = 'relation-comment'>${esc(relation.comment)}</p>
                 <p class = 'relation-title'>${esc(title)}</p>
@@ -661,6 +742,7 @@ function openNews(newsId) {
 
 function openForms(formId) {
     const form = formId ? API.findForm(formId) : null
+    formForm.dataset.formId = form ? String(form.id) : "";
     formForm.innerHTML = `
         <h2>${form ? "Editar formulario" : "Nuevo formulario"}</h2>
 
@@ -670,6 +752,10 @@ function openForms(formId) {
 
         <label>Descripción
             <textarea name="description" id="form_description_input" rows="3" required>${esc(form ? form.description : "")}</textarea>
+        </label>
+
+        <label>Contenido del encabezado (Markdown, opcional)
+            <textarea name="header_content" id="form_header_content_input" rows="4">${esc(form ? form.header_content || "" : "")}</textarea>
         </label>
 
         <label>Respuestas permitidas por persona

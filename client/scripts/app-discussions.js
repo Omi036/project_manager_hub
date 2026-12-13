@@ -157,8 +157,10 @@ function discPanel() {
     return sideSection(
         "Discusiones",
         discussions.length,
-        API.isAuthenticated ? '<button class="btn pri" data-newdisc>+ Nueva</button>' : "",
+        API.isAuthenticated ? '<button class="btn pri" data-newdisc>+</button>' : "",
         rows,
+        "bubble",
+        18
     );
 }
 
@@ -230,7 +232,7 @@ function renderChat(discussion) {
 
 
     setAppDOM(`
-        <div class="detail">
+        <div class="detail discussion-detail">
             <div class="dhead">
                 <h1>${esc(discussion.title)}</h1>
                 ${API.isAuthenticated && API.userCanDeleteItem(discussion) ? `<button class="btn del" data-deldisc="${discussion.id}">Eliminar hilo</button>` : ""}
@@ -242,14 +244,16 @@ function renderChat(discussion) {
         
             <div class="conversation_messages" id="conversation_messages">
                 ${msgs}
+
+
+                ${API.isAuthenticated ? `<form class="message_form" id="message_form">
+                    <div class="mention_suggestions" id="mention_suggestions" hidden></div>
+                    
+                    <textarea id="message_text_input" rows="2" placeholder="Escribe en Markdown. Usa @usuario o #proyecto…" aria-label="Mensaje"></textarea>
+                    <button type="submit" class="btn message_send">${tablerSvg("send", 20)}</button>
+                </form>` : '<p class="muted">Inicia sesión para participar en esta discusión.</p>'}
             </div>
             
-            ${API.isAuthenticated ? `<form class="message_form" id="message_form">
-                <div class="mention_suggestions" id="mention_suggestions" hidden></div>
-                
-                <textarea id="message_text_input" rows="2" placeholder="Escribe en Markdown. Usa @usuario o #proyecto…" aria-label="Mensaje"></textarea>
-                <button type="submit" class="btn pri">Enviar</button>
-            </form>` : '<p class="muted">Inicia sesión para participar en esta discusión.</p>'}
         </div>`
     )
 

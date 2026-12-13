@@ -64,9 +64,9 @@ app.use("/api", apiLimiter, createAuthMiddleware(pool, {
         "/discussions/all",
         "/news/all",
         "/contracts/all",
-        "/forms/all"
+        "/forms/all",
     ],
-    publicGetPrefixes: ["/discussions/", "/projects/"],
+    publicGetPrefixes: ["/discussions/", "/projects/", "/forms/"],
 }));
 
 // The API also serves as a web server

@@ -55,9 +55,9 @@ CREATE TABLE IF NOT EXISTS project_relation (
     comment    TEXT,
     type       VARCHAR(20) NOT NULL
                CHECK (type IN ('discussion', 'form', 'contract', 'link')),
-    related_id BIGINT UNSIGNED NOT NULL,
+    related_id TEXT NOT NULL,
 
-    PRIMARY KEY (project_id, type, related_id),
+    PRIMARY KEY (project_id, type),
 
     CONSTRAINT fk_project_relation_project
         FOREIGN KEY (project_id) REFERENCES projects(id)
@@ -179,6 +179,7 @@ CREATE TABLE IF NOT EXISTS news_comments (
 CREATE TABLE IF NOT EXISTS forms (
     id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     title           VARCHAR(200) NOT NULL,
+    header_content  TEXT NOT NULL,
     description     TEXT NOT NULL,
     max_responses   INT NOT NULL DEFAULT 1,
     created_by      VARCHAR(50) NOT NULL,
@@ -207,6 +208,7 @@ CREATE TABLE IF NOT EXISTS forms_questions (
     question    JSON NOT NULL,
     title       VARCHAR(200) NOT NULL,
     description TEXT NOT NULL DEFAULT '',
+    placeholder VARCHAR(200) NOT NULL DEFAULT '',
     type        VARCHAR(20) NOT NULL
         CHECK (type IN (
             'short_text', 'long_text', 'multiple_choice',

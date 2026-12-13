@@ -261,6 +261,7 @@ class API {
                 return {
                     id: form.id,
                     title: form.title,
+                    header_content: form.header_content ?? "",
                     description: form.description,
                     max_responses: form.max_responses,
                     created_by: form.created_by,
@@ -595,10 +596,10 @@ class API {
         return API.#forms.find((form) => form.id === formId);
     }
 
-    static async createForm({ title, description, max_responses }) {
+    static async createForm({ title, header_content, description, max_responses }) {
         const form = await API.#requestJson("/api/forms/create", {
             method: "POST",
-            body: JSON.stringify({ title, description, max_responses }),
+            body: JSON.stringify({ title, header_content, description, max_responses }),
         });
         form.questions = [];
         API.#forms.unshift(form);

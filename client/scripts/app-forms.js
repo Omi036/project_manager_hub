@@ -208,6 +208,7 @@ function formQuestionEditorMarkup(form) {
             <h2>${question ? "Editar pregunta" : "Añadir pregunta"}</h2>
             <label>Pregunta<input name="title" maxlength="200" value="${esc(question?.title || "")}" required></label>
             <label>Descripción (opcional)<textarea name="description" rows="2">${esc(question?.description || "")}</textarea></label>
+            <label>Texto de ejemplo (opcional)<input name="placeholder" maxlength="200" value="${esc(question?.placeholder || "")}"></label>
             <label class="hor">
                 <label>Tipo
                 <select name="type" id="form_question_type">
@@ -222,6 +223,7 @@ function formQuestionEditorMarkup(form) {
             <p class="form-error" id="form-question-error" role="alert"></p>
             <div class="form-actions">
                 <button class="btn pri" type="submit">${question ? "Guardar pregunta" : "Añadir pregunta"}</button>
+                ${question ? '<button class="btn del" data-delete-question="' + esc(question.id) + '">Eliminar pregunta</button>' : ""}
                 <button class="btn" type="button" data-cancel-question-dialog>Cancelar</button>
             </div>
     `;
@@ -239,19 +241,13 @@ function openFormQuestion(formId) {
 function formQuestionCard(question, canManage, index, canReorder) {
     const typeLabel = FORM_QUESTION_TYPES.find(([value]) => value === question.type)?.[1] || question.type;
     return `
-        <article class="form-question-card"${canReorder ? ` data-form-question-card="${esc(question.id)}"` : ""}>
+        <article class="form-question-card"${canManage ? ` role="button" tabindex="0" aria-label="Editar pregunta: ${esc(question.title)}" data-edit-form-question="${esc(question.id)}"` : ""}${canReorder ? ` data-form-question-card="${esc(question.id)}"` : ""}>
             ${canReorder ? '<span class="form-question-drag-handle" data-question-drag-handle draggable="true" aria-hidden="true" title="Arrastrar para reordenar">::</span>' : ""}
             <div class="form-question-content">
                 <h3>${esc(question.title)}${question.required ? ' <span class="form-required">Obligatoria</span>' : ""}</h3>
-                ${question.description ? `<p>${esc(question.description)}</p>` : ""}
-                <small>${esc(typeLabel)}</small>
-            </div>
-            ${canManage ? `
-                <div class="form-actions">
-                    <button class="btn" data-edit-question="${esc(question.id)}">Editar</button>
-                    <button class="btn del" data-delete-question="${esc(question.id)}">Eliminar</button>
+                <p>${question.description ? `${esc(question.description)}` : "<i>Sin descripción</i>"}</p>
                 </div>
-            ` : ""}
+                <small class="form-question-type">${esc(typeLabel)}</small>
         </article>
     `;
 }
@@ -410,26 +406,42 @@ function formAnswerControl(question) {
     const id = esc(question.id);
     const controlAttrs = `data-answer="${id}"`;
     const requiredMark = question.required ? '<span class="form-required">Obligatoria</span>' : "";
-
+    const placeholderAttr = question.placeholder ? ` placeholder="${esc(question.placeholder)}"` : "";
     let control = "";
     if (question.type === "short_text") {
-        control = `<input type="text" ${controlAttrs}${config.maximum == null ? "" : ` maxlength="${esc(config.maximum)}"`} autocomplete="off">`;
+        control = `<input type="text" ${controlAttrs}${placeholderAttr}${config.maximum == null ? "" : ` maxlength="${esc(config.maximum)}"`} autocomplete="off">`;
     } else if (question.type === "long_text") {
-        control = `<textarea ${controlAttrs} rows="4"${config.maximum == null ? "" : ` maxlength="${esc(config.maximum)}"`}></textarea>`;
+        control = `<textarea ${controlAttrs} rows="4"${placeholderAttr}${config.maximum == null ? "" : ` maxlength="${esc(config.maximum)}"`}></textarea>`;
     } else if (question.type === "number") {
-        control = `<input type="number" ${controlAttrs} min="${esc(config.minimum ?? "")}" max="${esc(config.maximum ?? "")}" step="any">`;
+        control = `<input type="number" ${controlAttrs}${placeholderAttr} min="${esc(config.minimum ?? "")}" max="${esc(config.maximum ?? "")}" step="any">`;
     } else if (question.type === "date") {
         control = `<input type="date" ${controlAttrs} min="${esc(config.from ? String(config.from).slice(0, 10) : "")}" max="${esc(config.to ? String(config.to).slice(0, 10) : "")}">`;
     } else if (question.type === "single_choice") {
         control = `
-            <select ${controlAttrs}>
-                <option value="">Selecciona una opción</option>
-                ${(config.options || []).map((option) => `<option value="${esc(option)}">${esc(option)}</option>`).join("")}
-            </select>
+            <div class="form-single-choice-list" role="radiogroup" aria-label="${esc(question.title)}">
+                ${(config.options || []).map((option, index) => `
+                    <label class="form-single-choice-option">
+                        <input type="radio" name="form_single_choice_${id}" ${controlAttrs} value="${esc(option)}"${question.required && index === 0 ? " required" : ""}>
+                        <span>${esc(option)}</span>
+                    </label>
+                `).join("")}
+            </div>
         `;
     } else if (question.type === "rating_5" || question.type === "rating_10") {
         const max = question.type === "rating_5" ? 5 : 10;
-        control = `<select ${controlAttrs}><option value="">Selecciona una valoración</option>${Array.from({ length: max }, (_, index) => `<option value="${index + 1}">${index + 1}</option>`).join("")}</select>`;
+        control = `
+            <div class="form-rating" role="radiogroup" aria-label="${esc(question.title)}">
+                ${Array.from({ length: max }, (_, index) => {
+                    const value = index + 1;
+                    return `
+                        <label class="form-rating-option">
+                            <input type="radio" name="form_rating_${id}" ${controlAttrs} value="${value}"${question.required && index === 0 ? " required" : ""}>
+                            <span>${value}</span>
+                        </label>
+                    `;
+                }).join("")}
+            </div>
+        `;
     } else if (question.type === "multiple_choice" || question.type === "checkbox") {
         control = `
             <div class="form-choice-list">
@@ -607,6 +619,7 @@ function renderForm(form) {
                 <form id="form_edit_form" class="form-editor">
                     <h2>Editar formulario</h2>
                     <label>Título<input name="title" maxlength="160" value="${esc(form.title)}" required></label>
+                    <label>Contenido del encabezado (Markdown, opcional)<textarea name="header_content" rows="4">${esc(form.header_content || "")}</textarea></label>
                     <label>Descripción<textarea name="description" rows="3" required>${esc(form.description || "")}</textarea></label>
                     <label>Respuestas permitidas por persona
                         <input name="max_responses" type="number" min="1" step="1" value="${esc(form.max_responses)}" required>
@@ -707,6 +720,9 @@ function renderFormReply(form) {
             <button class="btn pri" type="submit">Enviar respuesta</button>
         </form>
     `;
+    const headerContentPanel = form.header_content?.trim()
+        ? `<section class="panel form-header-content md" aria-label="Información del formulario">${MarkdownRenderer.render(form.header_content)}</section>`
+        : "";
 
     setAppDOM(`
         <section class="form-view">
@@ -721,10 +737,8 @@ function renderFormReply(form) {
                 </div>
             </header>
             ${formActionError ? `<p class="form-error" role="alert">${esc(formActionError)}</p>` : ""}
-            <section class="panel form-reply-panel">
-                <h2>Responde a cada pregunta</h2>
-                ${responseForm}
-            </section>
+            ${headerContentPanel}
+            ${responseForm}
         </section>
     `);
 }
@@ -769,6 +783,9 @@ function readFormResponse(form, questions) {
             value = Object.entries(JSON.parse(availability.dataset.preferences || "{}"))
                 .map(([date, preference]) => ({ date, preference: Number(preference) }))
                 .sort((left, right) => left.date.localeCompare(right.date));
+        } else if (question.type === "rating_5" || question.type === "rating_10") {
+            const selected = controls.find((control) => control.checked);
+            if (selected) value = Number(selected.value);
         } else {
             const rawValue = controls[0]?.value ?? "";
             if (rawValue !== "") {
@@ -789,10 +806,28 @@ function readFormResponse(form, questions) {
     return response;
 }
 
+const selectedToggleRadioOptions = new WeakSet();
+
 document.addEventListener("change", (event) => {
+    if (event.target.matches(".form-single-choice-list input[type='radio'], .form-rating input[type='radio']")) {
+        const group = event.target.closest(".form-single-choice-list, .form-rating");
+        group.querySelectorAll("input[type='radio']").forEach((input) => selectedToggleRadioOptions.delete(input));
+        selectedToggleRadioOptions.add(event.target);
+    }
+
     if (event.target.id === "form_question_type") {
         $("#form_question_config").innerHTML = formConfigMarkup(event.target.value);
     }
+});
+
+document.addEventListener("click", (event) => {
+    const option = event.target.closest(".form-single-choice-option, .form-rating-option");
+    const input = option?.querySelector("input[type='radio']");
+    if (!input || !selectedToggleRadioOptions.has(input)) return;
+
+    event.preventDefault();
+    input.checked = false;
+    selectedToggleRadioOptions.delete(input);
 });
 
 function getManagedFormInView() {
@@ -801,6 +836,24 @@ function getManagedFormInView() {
     const form = API.findForm(formId);
     return form && API.isAuthenticated && API.userCanEditItem(form) ? form : null;
 }
+
+function editFormQuestionFromCard(card) {
+    const form = API.findForm(getFormIdFromHash());
+    const questionId = card.dataset.editFormQuestion;
+    if (!form || !API.isAuthenticated || !API.userCanEditItem(form) ||
+        !form.questions.some((question) => String(question.id) === questionId)) return;
+
+    editingFormQuestionId = questionId;
+    openFormQuestion(form.id);
+}
+
+document.addEventListener("keydown", (event) => {
+    const card = event.target.closest("[data-edit-form-question]");
+    if (!card || (event.key !== "Enter" && event.key !== " ")) return;
+
+    event.preventDefault();
+    editFormQuestionFromCard(card);
+});
 
 function previewFormQuestionOrder(sourceId, targetCard, insertAfterTarget) {
     const list = targetCard.closest(".form-question-list");
@@ -919,19 +972,29 @@ document.addEventListener("submit", async (event) => {
         $("#form-create-error").textContent = "";
         try {
             const title = form.elements.title.value.trim();
+            const header_content = form.elements.header_content.value;
             const description = form.elements.description.value.trim();
             if (!title || !description) throw new Error("El título y la descripción son obligatorios.");
-            const created = await API.createForm({
+            const formData = {
                 title,
+                header_content,
                 description,
                 max_responses: Number(form.elements.max_responses.value),
-            });
-            formActionError = "";
-            location.hash = `form-${created.id}`;
-            formDialog.close()
+            };
+            if (form.dataset.formId) {
+                await API.updateForm(form.dataset.formId, formData);
+                formActionError = "";
+                formDialog.close();
+                render();
+            } else {
+                const created = await API.createForm(formData);
+                formActionError = "";
+                location.hash = `form-${created.id}`;
+                formDialog.close();
+            }
 
         } catch (error) {
-            $("#form-create-error").textContent = `No se pudo crear el formulario: ${error.message}`;
+            $("#form-create-error").textContent = `No se pudo guardar el formulario: ${error.message}`;
         }
     } else if (event.target.id === "form_edit_form") {
         event.preventDefault();
@@ -941,10 +1004,12 @@ document.addEventListener("submit", async (event) => {
         $("#form-edit-error").textContent = "";
         try {
             const title = editor.elements.title.value.trim();
+            const header_content = editor.elements.header_content.value;
             const description = editor.elements.description.value.trim();
             if (!title || !description) throw new Error("El título y la descripción son obligatorios.");
             await API.updateForm(form.id, {
                 title,
+                header_content,
                 description,
                 max_responses: Number(editor.elements.max_responses.value),
             });
@@ -970,6 +1035,7 @@ document.addEventListener("submit", async (event) => {
         const question = {
             title: editor.elements.title.value.trim(),
             description: editor.elements.description.value.trim(),
+            placeholder: editor.elements.placeholder.value.trim(),
             type: editor.elements.type.value,
             required: editor.elements.required.checked,
             position: editing ? editing.position : form.questions.length,
@@ -1018,6 +1084,12 @@ document.addEventListener("submit", async (event) => {
 });
 
 document.addEventListener("click", async (event) => {
+    const questionCard = event.target.closest("[data-edit-form-question]");
+    if (questionCard && !event.target.closest("[data-question-drag-handle]")) {
+        editFormQuestionFromCard(questionCard);
+        return;
+    }
+
     const button = event.target.closest("button");
     if (!button) return;
 
@@ -1093,6 +1165,7 @@ document.addEventListener("click", async (event) => {
             try {
                 await API.deleteFormQuestion(form.id, question.id);
                 formActionError = "";
+                formQuestionDialog.close();
                 render();
             } catch (error) {
                 formActionError = `No se pudo eliminar la pregunta: ${error.message}`;

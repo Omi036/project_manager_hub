@@ -15,6 +15,7 @@ const form = $("#project_form");
 function render() {
     // Renderiza la página según el hash de la URL y el estado de la aplicación.
     renderPage();
+    renderSidebar();
     refreshBell();
 
     // Renderiza la página de inicio si no hay hash en la URL.
@@ -28,15 +29,18 @@ function render() {
     
     if (home) {
         const mainColumn = document.createElement("div");
+        const homeContentRow = document.createElement("div");
+        const sideColumn = document.createElement("div");
 
         // Se encarga de mostrar las noticias y discusiones en una columna aparte
         mainColumn.innerHTML = app.innerHTML;
+        mainColumn.className = "home-main";
+        homeContentRow.className = "home-content-row";
+        sideColumn.className = "sidecol";
+        sideColumn.innerHTML = `${newsPanel()}${discPanel()}`;
+        homeContentRow.append(mainColumn, sideColumn);
         app.innerHTML = "";
-        app.append(mainColumn);
-        mainColumn.insertAdjacentHTML(
-            "afterend",
-            `<div class="sidecol">${newsPanel()}${discPanel()}</div>`,
-        );
+        app.append(homeContentRow);
 
         // Renderiza estadísticas si están habilitadas en la configuración
         if (settings.showStats) app.insertAdjacentHTML("afterbegin", statsHtml());
@@ -161,6 +165,7 @@ function renderProjects() {
         <section class="panel">
             <div class="panel-head">
             <div class="panel-title">
+                    ${tablerSvg("cube", 20)}
                     <h2>${title}</h2>
                     <span>${projectsList.length}</span>
                 </div>
@@ -515,11 +520,11 @@ document.addEventListener("click", (event) => {
 
     // Abrir formulario de edición de proyecto
     } else if (readData("edit")) {
-        openForm(projects.find((project) => project.id === readData("edit")));
+        openForm(projects.find((project) => project.id == readData("edit")));
 
     // Eliminar proyecto
     } else if (readData("del")) {
-        const project = projects.find((project) => project.id === readData("del"));
+        const project = projects.find((project) => project.id == readData("del"));
         if (confirm(`¿Eliminar “${project.title}”? Esta acción no se puede deshacer.`)) {
             API.deleteProject(project.id)
                 .then(() => {
@@ -682,7 +687,7 @@ form.addEventListener("submit", async (event) => {
         owner_name: $("#project_owner_input").value.trim(),
         collabs: projectDraft.collabs,
         funding: projectDraft.funding.filter((fundingEntry) => fundingEntry.who.trim() || fundingEntry.what.trim()),
-        relations: projectDraft.relations.filter((relation) => relation.related_id.trim() || relation.comment.trim() || relation.type.trim()),
+        relations: projectDraft.relations.filter((relation) => relation.related_id || relation.comment || relation.type),
         status: $("#project_status_select").value,
         tags: parseTags($("#project_tags_input").value),
     };

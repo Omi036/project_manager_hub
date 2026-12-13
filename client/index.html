@@ -4,10 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="height=device-height, width=device-width, initial-scale=1.0, viewport-fit=cover, minimum-scale=1, target-densitydpi=device-dpi">
     <title>Gestor de proyectos</title>
-    
+
     <link href="https://fonts.googleapis.com/css2?family=Inconsolata:wght@200..900&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="styles/styles.css">
+    <link rel="stylesheet" href="styles/styles-dashboard.css">
+    <link rel="stylesheet" href="styles/styles-forms.css">
+    <link rel="stylesheet" href="styles/styles-navigation.css">
 </head>
 <body>
     <header class="top">
@@ -19,8 +22,43 @@
         <div class="user_profile"><button class="user_avatar_button" id="user_avatar_button" aria-label="Menú de usuario" aria-haspopup="true" aria-expanded="false" title="Tu perfil"><span class="avatar" id="current_user_avatar">LM</span><svg class="ti" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6l6 -6"/></svg></button>
         <div class="user_menu" id="user_menu" hidden><button class="discord" data-login-discord>Iniciar sesión con Discord</button><button class="dev-login" data-login-development hidden>Iniciar sesión con cuenta de desarrollo</button><button data-nav="mis-proyectos">Mis proyectos</button><button data-nav="mis-colaboraciones">Mis colaboraciones</button><button data-shortcut="https://link.omible.es">Acortador de enlaces</button><button data-open-settings>Configuración</button><button class="out" data-logout>Cerrar sesión</button></div></div>
     </header>
+
     
-    <main id="application"></main>
+    <div class="app-layout">
+        <aside class="app-sidebar panel" id="app_sidebar" aria-label="Navegación de contenido">
+            <div class="sidebar_sections">
+            <details class="sidebar_section" open>
+                <summary aria-expanded="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-box"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M12 3l8 4.5l0 9l-8 4.5l-8 -4.5l0 -9l8 -4.5" /><path d="M12 12l8 -4.5" /><path d="M12 12l0 9" /><path d="M12 12l-8 -4.5" /></svg>
+                    Proyectos
+                </summary>
+                <div class="sidebar_items" id="sidebar_projects_list"></div>
+            </details>
+            <details class="sidebar_section" open>
+                <summary aria-expanded="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-message-circle"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M3 20l1.3 -3.9c-2.324 -3.437 -1.426 -7.872 2.1 -10.374c3.526 -2.501 8.59 -2.296 11.845 .48c3.255 2.777 3.695 7.266 1.029 10.501c-2.666 3.235 -7.615 4.215 -11.574 2.293l-4.7 1" /></svg>
+                    Discusiones
+                </summary>
+                <div class="sidebar_items" id="sidebar_discussions_list"></div>
+            </details>
+            <details class="sidebar_section" open>
+                <summary aria-expanded="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-clipboard-text"><path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2" /><path d="M9 5a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2" /><path d="M9 12h6" /><path d="M9 16h6" /></svg>
+                    Formularios
+                </summary>
+                <div class="sidebar_items" id="sidebar_forms_list"></div>
+            </details>
+            </div>
+            <div class="sidebar_actions">
+            <button type="button" class="sidebar_action" id="sidebar_home_button">Lista de proyectos</button>
+            <button type="button" class="sidebar_action" id="sidebar_forms_button">Todos los formularios</button>
+            <button type="button" class="sidebar_action" data-gonews>Noticias</button>
+            <button type="button" class="sidebar_action" data-new>Crear proyecto</button>
+            </div>
+        </aside>
+
+        <main id="application"></main>
+    </div>
 
     <dialog id="project_dialog"><form id="project_form" method="dialog" novalidate></form></dialog>
     <dialog id="update_dialog"><form id="update_form" method="dialog" novalidate></form></dialog>
@@ -30,11 +68,11 @@
     <dialog id="forms_dialog"><form id="forms_form" method="dialog" novalidate></form></dialog>
     <dialog id="form_question_dialog"><form id="form_question_editor" method="dialog" novalidate></form></dialog>
 
-    <script src="app-utils.js"></script>
-    <script src="app-data.js"></script>
-    <script src="app-projects.js"></script>
-    <script src="app-discussions.js"></script>
-    <script src="app-forms.js"></script>
-    <script src="app-ui.js"></script>
+    <script src="scripts/app-utils.js"></script>
+    <script src="scripts/app-data.js"></script>
+    <script src="scripts/app-projects.js"></script>
+    <script src="scripts/app-discussions.js"></script>
+    <script src="scripts/app-forms.js"></script>
+    <script src="scripts/app-ui.js"></script>
 </body>
 </html>
