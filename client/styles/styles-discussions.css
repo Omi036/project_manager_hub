@@ -1,0 +1,41 @@
+.discussion-detail{flex:1;min-height:0;height:auto}
+.discussion-detail .dhead {margin-bottom: 0}
+
+.discussion_dialog{border:1px solid var(--lines)}
+
+/* Conversation Messages List */
+.conversation_messages{display:flex;flex:1;flex-direction:column;gap:16px;height:auto;min-height:0;overflow-y:auto;padding:16px;background:var(--bg);border:0;border-radius:6px;margin:16px 0 0 0;box-shadow:inset 0 1px 4px rgba(15,23,42,.1)}
+.conversation_messages p.muted {margin-top: auto}
+
+/* Messages */
+.msg{display:flex;gap:12px; padding: 5px; border-radius:17px}
+.msg:hover {background-color:color-mix(in srgb, var(--bg) 95%, black)}
+:root[data-theme="dark"] .msg:hover {background-color:color-mix(in srgb, var(--bg) 95%, white)}
+
+/* Message interfacs */
+.message_form         {transition: background-color 100ms ease;flex-direction:row;align-items:flex-end;padding:0;position:relative;margin-top:auto;background:color-mix(in srgb, var(--bg) 15%, white);border-radius:10px;border:1px solid var(--line)}
+:root[data-theme="dark"] .message_form{background:color-mix(in srgb, var(--bg) 85%, black)}
+:root[data-theme="dark"] .message_form:has(textarea:focus){background:color-mix(in srgb, var(--bg) 80, black) !important}
+.message_form:has(textarea:focus) {background:color-mix(in srgb, var(--bg) 50%, white) !important}
+.message_form textarea{outline:none;min-height:0;font-family:inherit;font-size:1rem;resize:none;border:none;background:transparent}
+
+/* Send message button */
+.btn.message_send     {height: 80%; margin: auto 5px auto;}
+
+/* Mention Suggestion box */
+.mention_suggestions{position:absolute;left:0;bottom:100%;margin-bottom:6px;min-width:260px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(16,24,40,.14);padding:6px;display:flex;flex-direction:column;z-index:15}
+.mention_suggestions[hidden]{display:none}
+.mention_suggestions button{display:flex;justify-content:space-between;gap:12px;border:0;background:none;text-align:left;padding:8px 12px;border-radius:6px}
+.mention_suggestions button:hover{background:var(--soft)}
+.mention_suggestions small{color:var(--mute)}
+
+/* The own mention */
+.men{background:var(--soft);color:var(--accent);border-radius:4px;padding:0 4px;text-decoration:none;font-weight:500}
+.men:hover{text-decoration:underline;cursor:pointer}
+
+/* OP Card besides the name */
+.op{background:var(--accent);color:var(--accent-ink);font-size:.7rem;font-weight:600;padding:1px 7px;border-radius:4px;margin: 0 4px}
+
+/* Discussions (leftovers */
+.disc{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px}
+.disc .uh{margin-bottom:8px}

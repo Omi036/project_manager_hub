@@ -110,10 +110,10 @@ function renderForms() {
         <article class="form-card">
             <button class="form-card-open" data-openform="${esc(form.id)}">
                 <span class="form-card-title">${esc(form.title)}</span>
-                <span class="form-card-description">${esc(form.description || "Sin descripción")}</span>
+                <span class="form-card-description mute">${esc(form.description || "Sin descripción")}</span>
                 <small>Creado por ${esc(getUserByName(form.created_by).nick)} · ${formatDay(form.created_at)}</small>
             </button>
-            <span class="form-card-count">${form.questions.length} ${form.questions.length === 1 ? "pregunta" : "preguntas"}</span>
+            <span class="form-card-count mute">${form.questions.length} ${form.questions.length === 1 ? "pregunta" : "preguntas"}</span>
         </article>
     `).join("");
 

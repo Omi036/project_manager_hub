@@ -79,22 +79,14 @@
     font-size: 1.05rem;
 }
 
-.form-card-description,
-.form-card small,
-.form-question-card small {
-    color: var(--mute);
-}
-
 .form-card-count {
     white-space: nowrap;
-    color: var(--mute);
 }
 
 .form-editor {
     display: grid;
     gap: 12px;
     padding: 16px;
-    /* border: 1px solid var(--line); */
     border-radius: 12px;
 }
 
@@ -501,7 +493,6 @@ input.stylized {
     border-color: var(--accent);
 }
 
-.form-response-row small,
 .form-response-answer p {
     color: var(--mute);
 }
@@ -587,8 +578,3 @@ label.hor label:nth-child(2) {
 .form-view .md {
     max-width: unset;
 }
-
-input[type="checkbox"] {
-    accent-color: var(--accent)
-}
-
