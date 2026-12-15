@@ -1,11 +1,11 @@
 //// IMPORTS
 const express = require('express');
 const cors = require('cors');
-const { rateLimit } = require('express-rate-limit');
-const { createAuthMiddleware, createAuthRouter } = require("./auth");
+const { createAuthMiddleware, createAuthRouter } = require("./config/auth");
+const { apiLimiter, authLimiter } = require("./config/ratelimit");
 
 const path = require('path');
-const pool = require("./database");
+const { pool, testPoolConnection } = require("./config/database");
 
 const { ProjectsManager } = require("./managers/projects/projects");
 const { UsersManager } = require("./managers/users/users");
@@ -15,40 +15,6 @@ const { FormManager } = require("./managers/forms/forms");
 const { ContractManager } = require("./managers/contracts/contracts");
 
 require('dotenv').config({ quiet: true });
-
-
-
-//// RATE LIMITING
-// Validates that an environment variable is a positive integer, or returns a fallback value.
-function positiveIntegerEnv(name, fallback) {
-    const value = process.env[name];
-    if (value === undefined) return fallback;
-
-    const parsed = Number(value);
-    if (!Number.isInteger(parsed) || parsed < 1) {
-        throw new Error(`${name} must be a positive integer`);
-    }
-    return parsed;
-}
-
-const rateLimitWindowMs = positiveIntegerEnv("RATE_LIMIT_WINDOW_MS", 3 * 60 * 1000);
-const apiRateLimitMax = positiveIntegerEnv("API_RATE_LIMIT_MAX", 100);
-const authRateLimitMax = positiveIntegerEnv("AUTH_RATE_LIMIT_MAX", 10);
-
-// Creates the rate limit 
-const apiLimiter = rateLimit({
-    windowMs: rateLimitWindowMs,
-    limit: apiRateLimitMax,
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-});
-const authLimiter = rateLimit({
-    windowMs: rateLimitWindowMs,
-    limit: authRateLimitMax,
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-});
-
 
 
 ///// API
@@ -98,15 +64,8 @@ app.use((error, request, response, next) => {
 });
 
 
-app.listen(process.env.PORT, process.env.HOST, () => {
+app.listen(process.env.PORT, process.env.HOST, async () => {
     // Tries to connect to the database
-    pool.query("SELECT 1")
-        .then(() => console.log("Database connection successful"))
-        .catch((err) => {
-            console.error("Database connection failed:", err);
-            process.exit(1);
-
-        }).finally(() => {
-            console.log(`Server is running on: http://${process.env.HOST}:${process.env.PORT}`);
-        });
+    await testPoolConnection() 
+    console.log(`Listening on http://${process.env.HOST}:${process.env.PORT}`);
 });

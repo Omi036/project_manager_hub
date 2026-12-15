@@ -1,5 +1,5 @@
 const express = require("express");
-const { validateJsonBody, validateRequest } = require("../../validation");
+const { validateJsonBody, validateRequest } = require("../../config/validation");
 
 class NewsRouter {
     static createRouter(newsManager) {

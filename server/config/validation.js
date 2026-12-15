@@ -1,3 +1,4 @@
+
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9_-]+$/;
 
 function isPlainObject(value) {
