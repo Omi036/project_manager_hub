@@ -275,3 +275,15 @@ CREATE TABLE IF NOT EXISTS contract_signatures (
         FOREIGN KEY (signer) REFERENCES users(username)
         ON DELETE RESTRICT
 ) ENGINE=InnoDB AUTO_INCREMENT=11000000000000;
+
+CREATE TABLE IF NOT EXISTS profile {
+    id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    type        VARCHAR(20) NOT NULL DEFAULT 'user'
+                CHECK (type IN ('user', 'organization')),
+    username    VARCHAR(50) NOT NULL,
+    bio         TEXT NOT NULL DEFAULT '',
+    
+
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_profile_username (username)
+} ENGINE=InnoDB AUTO_INCREMENT=12000000000000;

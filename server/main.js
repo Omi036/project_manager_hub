@@ -7,12 +7,12 @@ const { createAuthMiddleware, createAuthRouter } = require("./auth");
 const path = require('path');
 const pool = require("./database");
 
-const { ProjectsManager } = require("./managers/projects");
-const { UsersManager } = require("./managers/users");
-const { DiscussionsManager } = require("./managers/discussions");
-const { NewsManager } = require("./managers/news");
-const { FormManager } = require("./managers/forms");
-const { ContractManager } = require("./managers/contracts");
+const { ProjectsManager } = require("./managers/projects/projects");
+const { UsersManager } = require("./managers/users/users");
+const { DiscussionsManager } = require("./managers/discussions/discussions");
+const { NewsManager } = require("./managers/news/news");
+const { FormManager } = require("./managers/forms/forms");
+const { ContractManager } = require("./managers/contracts/contracts");
 
 require('dotenv').config({ quiet: true });
 
@@ -99,11 +99,13 @@ app.use((error, request, response, next) => {
 
 
 app.listen(process.env.PORT, process.env.HOST, () => {
+    // Tries to connect to the database
     pool.query("SELECT 1")
         .then(() => console.log("Database connection successful"))
         .catch((err) => {
             console.error("Database connection failed:", err);
             process.exit(1);
+
         }).finally(() => {
             console.log(`Server is running on: http://${process.env.HOST}:${process.env.PORT}`);
         });
